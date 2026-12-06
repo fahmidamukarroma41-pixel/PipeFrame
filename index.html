@@ -1,3 +1,7 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pipe Frame Analyzer</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
@@ -87,12 +91,15 @@ h2:first-child { margin-top: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .9rem; color: var(--muted); margin-top: 6px; }
 .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; }
 input[type="range"] { width: 160px; accent-color: var(--accent); }
+.cv.d3 { height: 470px; touch-action: none; cursor: grab; }
+.cv.d3:active { cursor: grabbing; }
+@media (max-width: 560px) { .cv.d3 { height: 300px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 
 <header class="top">
   <h1>Pipe Frame Analyzer</h1>
-  <span class="sub">Braced pipe frames by the direct stiffness method · statics, modes, vehicle impact, buckling and parametric study</span>
+  <span class="sub">Braced pipe frames by the direct stiffness method · statics, 3-D model, modes, vehicle impact, buckling and parametric study</span>
   <span class="by">Fahmida Mukarroma · CE 7405 · Louisiana State University</span>
 </header>
 
@@ -157,6 +164,7 @@ input[type="range"] { width: 160px; accent-color: var(--accent); }
   <nav class="tabs" role="tablist" id="tabs">
     <button role="tab" data-tab="frame" aria-selected="true">Frame</button>
     <button role="tab" data-tab="results">Results</button>
+    <button role="tab" data-tab="d3">3D model</button>
     <button role="tab" data-tab="modes">Modes</button>
     <button role="tab" data-tab="impact">Vehicle impact</button>
     <button role="tab" data-tab="sweep">Parametric study</button>
@@ -186,6 +194,48 @@ input[type="range"] { width: 160px; accent-color: var(--accent); }
     <div class="grid2" style="margin-top:12px">
       <div class="sheet"><h2>Joint displacements</h2><div class="tbl" id="tblDisp"></div></div>
       <div class="sheet"><h2>Support reactions</h2><div class="tbl" id="tblReac"></div><p class="note" id="eqNote"></p></div>
+    </div>
+  </section>
+
+  <section class="tab" data-tab="d3" hidden>
+    <div class="sheet">
+      <div class="toolbar">
+        <div class="seg" id="view3Seg">
+          <button data-v3="iso" aria-pressed="true">3D</button><button data-v3="front">Front</button><button data-v3="top">Plan</button><button data-v3="end">End</button>
+        </div>
+        <label class="note" style="margin:0">Deformation scale <input type="range" id="defScale3" min="0.2" max="3" step="0.1" value="1"></label>
+        <button class="btn small" id="anim3" type="button">Animate loading</button>
+        <label class="note" style="margin:0"><input type="checkbox" id="showNames3" checked> Joint names</label>
+      </div>
+      <canvas class="cv d3" id="cv3d" aria-label="3-D view of the two pipe frames, undeformed and deformed. Drag to rotate."></canvas>
+      <div class="legend" id="leg3d"></div>
+      <p class="note">Drag the drawing (mouse or finger) to rotate it. X runs along the frame, Y is up, Z is out of the frame plane (the vehicle direction).</p>
+    </div>
+    <p class="note" id="note3d" hidden></p>
+    <div class="cards" id="cards3d"></div>
+    <div class="sheet" style="margin-top:12px" id="in3d">
+      <h2>Second frame and out-of-plane load</h2>
+      <div class="grid2">
+        <div>
+          <div class="field"><label for="w3">Frame spacing W <small>m</small></label><input id="w3" type="number" step="0.5" min="0.1"></div>
+          <div class="field"><label for="fzN3">Fz acts at joint <small>front frame</small></label><select id="fzN3"><option value="1">A</option><option value="2">B</option><option value="3">C</option><option value="4">D</option><option value="5">E</option><option value="6">F</option></select></div>
+          <div class="field"><label for="fz3">Out-of-plane load Fz <small>kN</small></label><input id="fz3" type="number" step="5"></div>
+          <div class="field"><label for="nu3">Poisson ratio ν <small>G = E/2(1+ν)</small></label><input id="nu3" type="number" step="0.01"></div>
+        </div>
+        <div>
+          <div class="checks" style="flex-direction:column;align-items:flex-start">
+            <label><input type="checkbox" id="ties3"> Ties C-C′ and D-D′ (main pipe)</label>
+            <label><input type="checkbox" id="plan3"> Roof plan braces C-D′, D-C′</label>
+            <label><input type="checkbox" id="side3"> End-plane braces B-C′, E-D′</label>
+            <label><input type="checkbox" id="both3"> In-plane joint loads on both frames</label>
+          </div>
+          <p class="note">The second frame is a copy of the sketch frame at Z = W, with the same pipes, supports and in-plane loads (front frame only unless ticked). Fixed supports are fixed in 3-D; pins and rollers are also held out of plane.</p>
+        </div>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="sheet"><h2>Joint displacements</h2><div class="tbl" id="tbl3dDisp"></div></div>
+      <div class="sheet"><h2>Member forces and checks</h2><div class="tbl" id="tbl3dMem"></div><p class="note">N tension +. M is the resultant of the two bending moments. σ = |N|/A + M/S.</p></div>
     </div>
   </section>
 
@@ -260,6 +310,20 @@ input[type="range"] { width: 160px; accent-color: var(--accent); }
 
   <section class="tab" data-tab="editor" hidden>
     <div class="sheet">
+      <h2>Worked examples</h2>
+      <p class="note" style="margin-top:2px">The two structures from the presentation, loaded and analysed in one click.</p>
+      <div class="row">
+        <button class="btn" id="exRack" type="button">Example: pipe rack</button>
+        <button class="btn" id="exTruss" type="button">Example: pipe bridge truss</button>
+      </div>
+      <p class="note">Pipe rack: 3 bays × 6 m, 2 tiers × 4 m, X-braced end bays, pipe load −8 kN/m, 20 kN lateral per tier, with self-weight of pipe and crude oil. Pipe bridge: 6-panel Pratt truss, 3 m panels, 3 m deep, pipe load −6 kN/m.</p>
+    </div>
+    <div class="sheet" style="margin-top:12px">
+      <h2>Structure preview</h2>
+      <canvas class="cv frame" id="cvEd" aria-label="Drawing of the structure defined in the tables below"></canvas>
+      <p class="note" id="edMsg"></p>
+    </div>
+    <div class="sheet" style="margin-top:12px">
       <h2>Generate a structure</h2>
       <div class="grid2">
         <div>
@@ -291,6 +355,7 @@ input[type="range"] { width: 160px; accent-color: var(--accent); }
       <p>Each pipe member is a 2-D frame element with three degrees of freedom per joint (u, v, θ). Pin-ended braces keep only the axial term EA/L.</p>
       <p>Element stiffness in local axes <code>k′</code>, rotated to global axes <code>k = Tᵀ k′ T</code>, assembled into <code>[K]</code>. Uniform member loads give fixed-end forces (wL/2, wL²/12) and equivalent joint loads <code>F<sub>eq</sub> = −Tᵀ Q<sub>F</sub></code>.</p>
       <p>Supports remove degrees of freedom (rigid) or add springs k<sub>s</sub>, k<sub>θ</sub> to the diagonal (flexible). The free part is solved: <code>K<sub>ff</sub> D<sub>f</sub> = F<sub>f</sub></code>. Reactions <code>R = K D − F</code>, member end forces <code>q = k′ T d + Q<sub>F</sub></code>.</p>
+      <p>3-D model: the sketch frame is repeated at Z = W and joined by ties and braces. Each member is a 3-D frame element with six degrees of freedom per joint (u, v, w, θ<sub>x</sub>, θ<sub>y</sub>, θ<sub>z</sub>): axial EA/L, torsion GJ/L with J = 2I for a pipe and G = E/2(1+ν), and bending about both local axes. The 12×12 stiffness is rotated by <code>k = Tᵀ k′ T</code> with the direction cosines of the member and solved the same way. For the default frame it reproduces the MATLAB results: 53.007 mm at C for Fz = 50 kN, 0.768 mm for P = 100 kN only, and 1.558 mm when the plan and end braces are added.</p>
       <p>Checks: stress <code>σ = |N|/A + M<sub>max</sub>/S</code> against f<sub>y</sub>; Euler buckling <code>P<sub>cr</sub> = π²EI/(KL)²</code> for every member in compression; drift at the top joint against H/limit.</p>
       <p>Dynamics: consistent mass matrix, eigenvalues of <code>[K]{φ} = ω²[M]{φ}</code>, Rayleigh damping <code>C = a₀M + a₁K</code> with ζ at modes 1 and 2, and Newmark average acceleration (γ = ½, β = ¼).</p>
       <p>Vehicle impact: frame stiffness at the impact point <code>k<sub>f</sub> = 1/u(unit load)</code>, in series with the crush stiffness, <code>k = 1/(1/k<sub>v</sub> + 1/k<sub>f</sub>)</code>. Energy balance ½mv² = ½kδ² gives a half-sine pulse with <code>P₀ = v√(mk)</code> and contact time <code>t<sub>d</sub> = π√(m/k)</code>.</p>
@@ -450,6 +515,8 @@ function defaults() {
     structure: "Braced pipe frame (sketch)",
     memLoadTable: [["CD", "Global Y", 0]],
     selfWeight: false, content: "Empty", jointMass: 0,
+    W3: 4.0, Fz3: 50, FzNode3: 3, nu: 0.3,
+    ties3: true, planBrace3: false, sideBrace3: false, loadBoth3: false,
     templateName: "Multi-bay pipe rack",
     templatePar: { nb: 3, nt: 2, B: 6, Ht: 4, brace: "X-brace end bays", wp: -8, Fl: 20 },
     custom: template("Multi-bay pipe rack", { nb: 3, nt: 2, B: 6, Ht: 4, brace: "X-brace end bays", wp: -8, Fl: 20 })
@@ -992,9 +1059,130 @@ function sweep(p, name) {
   return S;
 }
 
+// ---------------------------------------------------------------- 3-D frame (6 DOF per joint)
+// Port of pf3_build / pf3_element / pf3_solve in PipeFrameAdvanced.m: the sketch frame at Z = 0 (front)
+// and Z = W (back), optionally tied (C-C', D-D') and braced in plan (C-D', D-C') and in the end planes (B-C', E-D').
+function build3D(p) {
+  const q = clone(p); q.structure = "Braced pipe frame (sketch)";
+  if (!(p.W3 > 0) || !(p.nu > -1 && p.nu < 0.5)) throw new Error("3-D inputs: W must be positive and -1 < ν < 0.5.");
+  const m2 = buildModel(q), n = m2.nodes.length;
+  const nodes = m2.nodes.map(xy => [xy[0], xy[1], 0]).concat(m2.nodes.map(xy => [xy[0], xy[1], p.W3]));
+  const names = m2.names.concat(m2.names.map(s => s + "′"));
+  const elems = m2.elems.map(e => e.slice()).concat(m2.elems.map(e => [e[0] + n, e[1] + n]));
+  const enames = m2.enames.concat(m2.enames.map(s => s.split("").map(ch => ch + "′").join("")));   // back frame: B′C′ (MATLAB's BC' clashes with brace B-C')
+  const etype = m2.etype.concat(m2.etype), truss = m2.truss.concat(m2.truss);
+  const A = m2.A.concat(m2.A), I = m2.I.concat(m2.I), S = m2.S.concat(m2.S);
+  const extra = [];                                   // [i, j, name, type]  type 3 = tie
+  if (p.ties3) extra.push([2, 2 + n, "CC′", 3], [3, 3 + n, "DD′", 3]);
+  if (p.planBrace3) extra.push([2, 3 + n, "CD′", 2], [3, 2 + n, "DC′", 2]);
+  if (p.sideBrace3) extra.push([1, 2 + n, "BC′", 2], [4, 3 + n, "ED′", 2]);
+  for (const [i, j, nm, t] of extra) {
+    const sec = t === 2 ? m2.braceSec : m2.mainSec;
+    elems.push([i, j]); enames.push(nm); etype.push(t);
+    A.push(sec.A); I.push(sec.I); S.push(sec.S);
+    truss.push(t === 2 && String(p.braceType).toLowerCase() === "pinned");
+  }
+  const support = [];
+  for (let k = 0; k < n; k++) {
+    const s = m2.support[k];
+    support[k] = s.every(v => v) ? [1, 1, 1, 1, 1, 1] : s.some(v => v) ? [s[0], s[1], 1, 1, 1, s[2]] : [0, 0, 0, 0, 0, 0];
+    support[k + n] = support[k].slice();
+  }
+  const loads = nodes.map(() => [0, 0, 0, 0, 0, 0]);
+  for (let k = 0; k < n; k++) {
+    const l = m2.loads[k];
+    loads[k][0] = l[0]; loads[k][1] = l[1]; loads[k][5] = l[2];
+    if (p.loadBoth3) { loads[k + n][0] = l[0]; loads[k + n][1] = l[1]; loads[k + n][5] = l[2]; }
+  }
+  const fzN = Math.round(p.FzNode3) - 1;
+  if (fzN < 0 || fzN >= n) throw new Error("3-D inputs: choose the joint that receives Fz.");
+  loads[fzN][2] += +p.Fz3 || 0;
+  return { nodes, names, elems, enames, etype, truss, A, I, S, J: I.map(v => 2 * v),
+           E: p.E, G: p.E / (2 * (1 + p.nu)), fy: p.fy, rho: p.rho, Kbuck: p.Kbuck,
+           support, loads, ks: m2.ks, kth: m2.kth, nBase: n, FzNode: fzN, Fz: +p.Fz3 || 0 };
+}
+function element3D(E, G, A, Iy, Iz, J, L, isTruss) {
+  const k = zeros(12, 12);
+  const put = (idx, M) => idx.forEach((a, r) => idx.forEach((b, c) => k[a][b] += M[r][c]));
+  const ea = E * A / L; put([0, 6], [[ea, -ea], [-ea, ea]]);
+  if (isTruss) return k;
+  const gj = G * J / L; put([3, 9], [[gj, -gj], [-gj, gj]]);
+  const z = E * Iz / L ** 3, y = E * Iy / L ** 3, L2 = L * L;
+  put([1, 5, 7, 11], [[12 * z, 6 * L * z, -12 * z, 6 * L * z], [6 * L * z, 4 * L2 * z, -6 * L * z, 2 * L2 * z],
+                      [-12 * z, -6 * L * z, 12 * z, -6 * L * z], [6 * L * z, 2 * L2 * z, -6 * L * z, 4 * L2 * z]]);   // x-y bending (v, θz)
+  put([2, 4, 8, 10], [[12 * y, -6 * L * y, -12 * y, -6 * L * y], [-6 * L * y, 4 * L2 * y, 6 * L * y, 2 * L2 * y],
+                      [-12 * y, 6 * L * y, 12 * y, 6 * L * y], [-6 * L * y, 2 * L2 * y, 6 * L * y, 4 * L2 * y]]);   // x-z bending (w, θy)
+  return k;
+}
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm3 = a => Math.hypot(a[0], a[1], a[2]);
+function solve3D(m) {
+  const nN = m.nodes.length, nE = m.elems.length, nd = 6 * nN;
+  const K = zeros(nd, nd), el = [];
+  for (let e = 0; e < nE; e++) {
+    const [i, j] = m.elems[e], d = [0, 1, 2].map(c => m.nodes[j][c] - m.nodes[i][c]), L = norm3(d), ex = d.map(v => v / L);
+    const ref = Math.abs(ex[1]) > 0.999 ? [1, 0, 0] : [0, 1, 0];
+    let ez = cross3(ex, ref); const nz = norm3(ez); ez = ez.map(v => v / nz);
+    const ey = cross3(ez, ex), lam = [ex, ey, ez];
+    const k = element3D(m.E, m.G, m.A[e], m.I[e], m.I[e], m.J[e], L, m.truss[e]);
+    const T = Array.from({ length: 12 }, () => new Array(12).fill(0));    // plain arrays: tr() needs Array.map
+    for (let b = 0; b < 4; b++) for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) T[3 * b + r][3 * b + c] = lam[r][c];
+    const kg = mul(tr(T), mul(k, T));
+    const dof = [0, 1, 2, 3, 4, 5].map(a => 6 * i + a).concat([0, 1, 2, 3, 4, 5].map(a => 6 * j + a));
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) K[dof[a]][dof[b]] += kg[a][b];
+    el.push({ i, j, L, k, T, lam, dof });
+  }
+  const F = new Float64Array(nd);
+  m.loads.forEach((l, n) => l.forEach((v, c) => F[6 * n + c] = v));
+  const supDof = [];
+  m.support.forEach((s, n) => s.forEach((v, c) => { if (v) supDof.push(6 * n + c); }));
+  const Kt = K.map(r => Float64Array.from(r)), fixed = new Set();
+  if (!isFinite(m.ks)) supDof.forEach(d => fixed.add(d));
+  else supDof.forEach(d => { Kt[d][d] += d % 6 >= 3 ? m.kth : m.ks; });
+  let maxK = 0;
+  for (const r of Kt) for (const v of r) maxK = Math.max(maxK, Math.abs(v));
+  for (let d = 0; d < nd; d++) if (d % 6 >= 3 && Kt[d].every(v => Math.abs(v) < 1e-12 * maxK)) fixed.add(d);   // rotation touched only by pin-ended members
+  const free = [];
+  for (let d = 0; d < nd; d++) if (!fixed.has(d)) free.push(d);
+  const LU = luFactor(sub(Kt, free));
+  if (LU.ratio < 1e-12) throw new Error("3-D stiffness matrix is singular: the 3-D structure is unstable. Add ties or braces between the two frames.");
+  const Uf = luSolve(LU, free.map(d => F[d])), U = new Float64Array(nd);
+  free.forEach((d, k) => U[d] = Uf[k]);
+  const KU = matVec(K, U), R = new Float64Array(nd);
+  supDof.forEach(d => R[d] = KU[d] - F[d]);
+  const N = [], Mi = [], Mj = [], sig = [], util = [], Pcr = [], buck = [], mass = [];
+  for (let e = 0; e < nE; e++) {
+    const E = el[e], qe = mv(E.k, mv(E.T, E.dof.map(x => U[x])));
+    N.push(qe[6]); Mi.push(Math.hypot(qe[4], qe[5])); Mj.push(Math.hypot(qe[10], qe[11]));
+    sig.push(Math.abs(qe[6]) / m.A[e] + Math.max(Mi[e], Mj[e]) / m.S[e]); util.push(sig[e] / m.fy);
+    Pcr.push(Math.PI ** 2 * m.E * m.I[e] / (m.Kbuck * E.L) ** 2); buck.push(Math.max(-qe[6], 0) / Pcr[e]);
+    mass.push(m.rho * m.A[e] * E.L);
+  }
+  const eq = [0, 0, 0];
+  for (let n = 0; n < nN; n++) for (let c = 0; c < 3; c++) eq[c] += F[6 * n + c] + R[6 * n + c];
+  const mag = m.nodes.map((_, n) => Math.hypot(U[6 * n], U[6 * n + 1], U[6 * n + 2]));
+  const iD = mag.indexOf(Math.max(...mag)), iu = util.indexOf(Math.max(...util)), ib = buck.indexOf(Math.max(...buck));
+  return { U, R, F, el, N, Mi, Mj, sig, util, Pcr, buck, mass, totalMass: mass.reduce((a, b) => a + b, 0), eq,
+           maxDisp: mag[iD], maxDispNode: m.names[iD], iMaxDisp: iD, maxUtil: util[iu], maxUtilMember: m.enames[iu], iMaxUtil: iu,
+           maxBuck: buck[ib], maxBuckMember: m.enames[ib], iMaxBuck: ib, free };
+}
+// deformed shape of 3-D member e: global points [x, y, z], displacements scaled by sc and load factor lf
+function memberShape3D(m, r, e, sc, lf = 1, nPts = 24) {
+  const q = r.el[e], d = mv(q.T, q.dof.map(x => r.U[x])).map(v => v * lf), L = q.L, P0 = m.nodes[q.i], pts = [];
+  for (let k = 0; k <= nPts; k++) {
+    const xi = k / nPts, N1 = 1 - 3 * xi * xi + 2 * xi ** 3, N2 = xi - 2 * xi * xi + xi ** 3, N3 = 3 * xi * xi - 2 * xi ** 3, N4 = -xi * xi + xi ** 3;
+    const u = (1 - xi) * d[0] + xi * d[6];
+    const v = m.truss[e] ? (1 - xi) * d[1] + xi * d[7] : N1 * d[1] + L * N2 * d[5] + N3 * d[7] + L * N4 * d[11];
+    const w = m.truss[e] ? (1 - xi) * d[2] + xi * d[8] : N1 * d[2] - L * N2 * d[4] + N3 * d[8] - L * N4 * d[10];
+    const loc = [xi * L + sc * u, sc * v, sc * w];
+    pts.push([0, 1, 2].map(c => P0[c] + q.lam[0][c] * loc[0] + q.lam[1][c] * loc[1] + q.lam[2][c] * loc[2]));
+  }
+  return pts;
+}
+
 return { PIPES, MATS, CONTENTS, SUPPORTS, LOAD_DIRS, TIME_FUNS, SWEEPS, TEMPLATES,
          defaults, template, section, buildModel, solve, internal, memberShape, maxDefl, modal, dynamic, vehiclePulse,
-         compare, sweep, clone, isCustomP };
+         compare, sweep, clone, isCustomP, build3D, solve3D, memberShape3D };
 })();
 if (typeof module !== "undefined") module.exports = PF;
 
@@ -1052,6 +1240,8 @@ function writeInputs() {
   $("braceType").value = p.braceType; $("endDiagFrame").checked = p.endDiagFrame; $("memberBE").checked = p.memberBE;
   p.supTypes.forEach((s, k) => $("sup" + k).value = s);
   $("supportMode").value = p.supportMode; $("selfWeight").checked = p.selfWeight; $("content").value = p.content;
+  $("w3").value = p.W3; $("fzN3").value = String(p.FzNode3); $("fz3").value = p.Fz3; $("nu3").value = p.nu;
+  $("ties3").checked = p.ties3; $("plan3").checked = p.planBrace3; $("side3").checked = p.sideBrace3; $("both3").checked = p.loadBoth3;
   renderLoadEditors(); writeEditor(); showHide();
 }
 function showHide() {
@@ -1136,7 +1326,36 @@ function writeEditor() {
   renderEditorSelects();
 }
 let renderEditorSelects = () => { };
+// the two worked examples of the MATLAB program (pf_export_example_videos)
+const EXAMPLES = {
+  rack: { templateName: "Multi-bay pipe rack", templatePar: { nb: 3, nt: 2, B: 6, Ht: 4, brace: "X-brace end bays", wp: -8, Fl: 20 }, selfWeight: true, content: "Crude oil" },
+  truss: { templateName: "Pipe bridge truss (Pratt)", templatePar: { nb: 6, nt: 1, B: 3, Ht: 3, brace: "None", wp: -6, Fl: 0 }, selfWeight: false, content: "Empty" }
+};
+function loadExample(k) {
+  const ex = EXAMPLES[k];
+  p.templateName = ex.templateName; p.templatePar = PF.clone(ex.templatePar);
+  p.custom = PF.template(ex.templateName, ex.templatePar);
+  p.selfWeight = ex.selfWeight; p.content = ex.content;
+  p.structure = "Custom (Structure editor tab)";
+  writeInputs(); recompute(); selectTab("frame");
+  document.querySelector("nav.tabs").scrollIntoView({ block: "start" });
+}
+function drawEditorPreview() {
+  const cv = $("cvEd"), msg = $("edMsg");
+  try {
+    const q = PF.clone(p); q.structure = "Custom (Structure editor tab)";
+    const m = PF.buildModel(q);
+    drawStructure(cv, { model: m, res: null, names: m.elems.length <= 60, pad: 40 });
+    msg.style.color = "";
+    msg.innerHTML = `${m.nodes.length} nodes, ${m.elems.length} members, ${3 * m.nodes.length} DOF (dashed = pin-ended brace). ` +
+      (PF.isCustomP(p) ? "This structure is being analysed: see the Frame and Results tabs." : "The left panel still analyses the sketch frame: choose <b>Custom</b> under Structure, or press Generate and analyse.");
+  } catch (e) {
+    setupCanvas(cv); msg.style.color = "var(--bad)"; msg.textContent = "Check the tables: " + e.message;
+  }
+}
 function initEditor() {
+  $("exRack").onclick = () => loadExample("rack");
+  $("exTruss").onclick = () => loadExample("truss");
   $("tGen").onclick = () => {
     const num = id => parseFloat($(id).value) || 0;
     p.templateName = $("tName").value;
@@ -1152,7 +1371,7 @@ let timer = 0;
 function scheduleRecompute() { clearTimeout(timer); timer = setTimeout(recompute, 120); }
 function showErr(m) { $("errBox").hidden = !m; $("errBox").textContent = m || ""; }
 function recompute() {
-  err = ""; md = null; dyn = null; sw = null;
+  err = ""; md = null; dyn = null; sw = null; d3stale = true;
   try { model = PF.buildModel(p); res = PF.solve(model); }
   catch (e) { err = e.message; res = null; }
   showErr(err ? "The model cannot be solved: " + err : "");
@@ -1369,10 +1588,12 @@ function render() {
   stopAnim();
   if (tab === "frame") renderFrame();
   else if (tab === "results") renderResults();
+  else if (tab === "d3") render3D();
   else if (tab === "modes") renderModes();
   else if (tab === "impact") renderImpact();
   else if (tab === "sweep") renderSweep();
   else if (tab === "bracing") renderBracing();
+  else if (tab === "editor") drawEditorPreview();
 }
 
 function renderFrame() {
@@ -1409,6 +1630,142 @@ function renderResults() {
   $("tblDisp").innerHTML = `<table><thead><tr><th>Joint</th><th>u (mm)</th><th>v (mm)</th><th>θ (mrad)</th></tr></thead><tbody>${model.names.map((n, k) => `<tr><td>${n}</td><td>${fx(res.U[3 * k] * 1e3, 4)}</td><td>${fx(res.U[3 * k + 1] * 1e3, 4)}</td><td>${fx(res.U[3 * k + 2] * 1e3, 4)}</td></tr>`).join("")}</tbody></table>`;
   $("tblReac").innerHTML = `<table><thead><tr><th>Support</th><th>R<sub>x</sub> (kN)</th><th>R<sub>y</sub> (kN)</th><th>M (kNm)</th></tr></thead><tbody>${model.names.map((n, k) => model.support[k].some(v => v) ? `<tr><td>${n}</td><td>${fx(res.R[3 * k], 3)}</td><td>${fx(res.R[3 * k + 1], 3)}</td><td>${fx(res.R[3 * k + 2], 3)}</td></tr>` : "").join("")}</tbody></table>`;
   $("eqNote").textContent = `Equilibrium of loads + reactions: ΣFx = ${fmt(res.eq[0], 2)} kN, ΣFy = ${fmt(res.eq[1], 2)} kN, ΣM = ${fmt(res.eq[2], 2)} kNm.`;
+}
+
+// ------------------------------------------------------------ 3-D model
+let m3 = null, r3 = null, err3 = "", d3stale = true;
+const DEG = Math.PI / 180, VIEWS3 = { iso: [35, 22], front: [0, 0], top: [0, 90], end: [90, 0] };
+let yaw3 = 35 * DEG, pitch3 = 22 * DEG, lf3 = 1;
+function compute3D() {
+  d3stale = false;
+  try { m3 = PF.build3D(p); r3 = PF.solve3D(m3); err3 = ""; } catch (e) { m3 = null; r3 = null; err3 = e.message; }
+}
+function scale3D() {
+  const U = r3.U, X = m3.nodes.map(n => n[0]);
+  let mx = 0; for (let n = 0; n < m3.nodes.length; n++) mx = Math.max(mx, Math.abs(U[6 * n]), Math.abs(U[6 * n + 1]), Math.abs(U[6 * n + 2]));
+  let sc = 0.12 * (Math.max(...X) - Math.min(...X)) / Math.max(mx, 1e-15);
+  const e = 10 ** Math.floor(Math.log10(sc)); sc = e * Math.round(sc / e);
+  return sc * +$("defScale3").value;
+}
+function draw3D() {
+  const cv = $("cv3d"), { ctx, w, h } = setupCanvas(cv);
+  if (!r3) return;
+  const serif = css("--serif"), ink = css("--ink"), mut = css("--muted"), und = css("--undeformed"), gold = css("--gold");
+  const cols = { 1: css("--accent"), 2: css("--neg"), 3: css("--ok") };
+  const P = m3.nodes, ax = [0, 1, 2].map(c => [Math.min(...P.map(q => q[c])), Math.max(...P.map(q => q[c]))]);
+  const cen = ax.map(a => (a[0] + a[1]) / 2), span = ax[0][1] - ax[0][0];
+  const cy = Math.cos(yaw3), sy = Math.sin(yaw3), cp = Math.cos(pitch3), sp = Math.sin(pitch3);
+  const pr = q => { const x = q[0] - cen[0], y = q[1] - cen[1], z = q[2] - cen[2], d = x * sy + z * cy; return [x * cy - z * sy, y * cp + d * sp]; };
+  const corners = []; for (const x of ax[0]) for (const y of ax[1]) for (const z of ax[2]) corners.push(pr([x, y, z]));
+  const bx = [Math.min(...corners.map(c => c[0])), Math.max(...corners.map(c => c[0]))], by = [Math.min(...corners.map(c => c[1])), Math.max(...corners.map(c => c[1]))];
+  const pad = w < 500 ? 34 : 58, s = Math.min((w - 2 * pad) / Math.max(bx[1] - bx[0], 1e-6), (h - 2 * pad) / Math.max(by[1] - by[0], 1e-6));
+  const ox = w / 2 - s * (bx[0] + bx[1]) / 2, oy = h / 2 + s * (by[0] + by[1]) / 2;
+  const S = q => { const a = pr(q); return [ox + s * a[0], oy - s * a[1]]; };
+  const line = (pts, col, lw, dash) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.beginPath(); pts.forEach((q, k) => { const a = S(q); k ? ctx.lineTo(a[0], a[1]) : ctx.moveTo(a[0], a[1]); }); ctx.stroke(); ctx.setLineDash([]); };
+  // undeformed
+  m3.elems.forEach(([i, j], e) => line([P[i], P[j]], und, 1.2, m3.etype[e] === 2 ? [5, 4] : null));
+  // deformed
+  const sc = scale3D();
+  m3.elems.forEach((_, e) => line(PF.memberShape3D(m3, r3, e, sc, lf3), cols[m3.etype[e]], m3.etype[e] === 1 ? 2.6 : 1.7));
+  // supports
+  ctx.fillStyle = mut;
+  P.forEach((q, n) => { if (m3.support[n].some(v => v)) { const a = S(q); ctx.fillRect(a[0] - 5, a[1] - 5, 10, 10); } });
+  // loads (drawn at the undeformed joint, length 15 % of the frame length)
+  ctx.font = "bold 13px " + serif;
+  m3.loads.forEach((l, n) => [0, 1, 2].forEach(c => {
+    const F = l[c] * lf3; if (!F) return;
+    const dv = [0, 0, 0]; dv[c] = Math.sign(F) * 0.15 * span;
+    const a = S(P[n].map((v, k) => v - dv[k])), b = S(P[n]);
+    arrow(ctx, a[0], a[1], b[0], b[1], gold, 9, 2.6);
+    ctx.fillStyle = gold; ctx.textAlign = "center"; ctx.fillText(`${fmt(Math.abs(F), 3)} kN`, a[0], a[1] - 6);
+  }));
+  // joint names
+  if ($("showNames3").checked) {
+    ctx.fillStyle = ink; ctx.font = "bold 13px " + serif; ctx.textAlign = "center";
+    P.forEach((q, n) => { const a = S([q[0], q[1] + 0.05 * span, q[2]]); ctx.fillText(m3.names[n], a[0], a[1]); });
+  }
+  // axis triad
+  const o = [pad * 0.7, h - pad * 0.7], L = 26, dirs = [[1, 0, 0, "X"], [0, 1, 0, "Y"], [0, 0, 1, "Z"]];
+  ctx.font = "12px " + serif;
+  for (const [x, y, z, nm] of dirs) {
+    const d = x * sy + z * cy, e = [x * cy - z * sy, y * cp + d * sp];
+    if (Math.hypot(e[0], e[1]) < 0.15) { ctx.fillStyle = mut; ctx.fillText(nm + " ⊙", o[0] + 4, o[1] + 4); continue; }
+    arrow(ctx, o[0], o[1], o[0] + L * e[0], o[1] - L * e[1], mut, 5, 1.3);
+    ctx.fillStyle = mut; ctx.textAlign = "center"; ctx.fillText(nm, o[0] + (L + 9) * e[0], o[1] - (L + 9) * e[1] + 4);
+  }
+  ctx.textAlign = "left"; ctx.fillStyle = mut; ctx.font = "13px " + serif;
+  ctx.fillText(`Deformed ×${fmt(sc, 3)}, load ${Math.round(lf3 * 100)} %: max |d| = ${fx(lf3 * r3.maxDisp * 1e3, 3)} mm at ${r3.maxDispNode}`, 10, 18);
+  legend($("leg3d"), [{ color: und, label: "Undeformed" }, { color: cols[1], label: "Frame pipe" }, { color: cols[2], label: "Brace" }, { color: cols[3], label: "Tie" }, { color: gold, label: "Loads" }]);
+}
+function render3D() {
+  if (d3stale) compute3D();
+  $("note3d").hidden = !PF.isCustomP(p);
+  $("note3d").textContent = "The 3D model is always built from the braced pipe frame of the sketch (with the current sections, material, supports and joint loads), as in the MATLAB program.";
+  if (!r3) {
+    setupCanvas($("cv3d")); $("cards3d").innerHTML = `<div class="err" style="grid-column:1/-1">The 3-D model cannot be solved: ${esc(err3)}</div>`;
+    ["tbl3dDisp", "tbl3dMem"].forEach(i => $(i).innerHTML = ""); return;
+  }
+  draw3D();
+  const r = r3, m = m3, uz = r.U[6 * m.FzNode + 2], nC = 2;
+  const typeName = e => (m.etype[e] === 1 ? "Frame" : m.etype[e] === 2 ? "Brace" : "Tie") + (m.truss[e] ? ", pinned" : "");
+  $("cards3d").innerHTML = [
+    card("Largest displacement", `${fx(r.maxDisp * 1e3, 3)} mm`, `at joint ${r.maxDispNode}`),
+    card(`Out-of-plane stiffness at ${m.names[m.FzNode]}`, m.Fz && Math.abs(uz) > 0 ? `${fmt(m.Fz / uz, 4)} kN/m` : "–", m.Fz ? `Fz / uz, uz = ${fx(uz * 1e3, 3)} mm` : "no out-of-plane load"),
+    card("Joint C (front)", `${fx(r.U[6 * nC] * 1e3, 3)} mm`, `in-plane ux; uz = ${fx(r.U[6 * nC + 2] * 1e3, 3)} mm`),
+    card("Stress utilisation", fx(r.maxUtil, 3), `max in ${r.maxUtilMember} <span class="pill ${pillFor(r.maxUtil)}">${status(r.maxUtil)}</span>`),
+    card("Buckling N / Pcr", fx(r.maxBuck, 3), `max in ${r.maxBuckMember}, K = ${p.Kbuck} <span class="pill ${pillFor(r.maxBuck)}">${status(r.maxBuck)}</span>`),
+    card("Steel mass", `${fmt(r.totalMass, 4)} kg`, `${r.free.length} free DOFs · equilibrium error ${fmt(Math.max(...r.eq.map(Math.abs)), 2)}`)
+  ].join("");
+  const key = new Set([2, 3, m.nBase + 2, m.nBase + 3, r.iMaxDisp]);
+  $("tbl3dDisp").innerHTML = `<table><thead><tr><th>Joint</th><th>u<sub>x</sub> (mm)</th><th>u<sub>y</sub> (mm)</th><th>u<sub>z</sub> (mm)</th><th>|d| (mm)</th></tr></thead><tbody>${m.names.map((n, k) => `<tr class="${key.has(k) ? "hl" : ""}"><td>${n}</td><td>${fx(r.U[6 * k] * 1e3, 4)}</td><td>${fx(r.U[6 * k + 1] * 1e3, 4)}</td><td>${fx(r.U[6 * k + 2] * 1e3, 4)}</td><td>${fx(Math.hypot(r.U[6 * k], r.U[6 * k + 1], r.U[6 * k + 2]) * 1e3, 4)}</td></tr>`).join("")}</tbody></table>`;
+  const iu = r.iMaxUtil, ib = r.iMaxBuck;
+  $("tbl3dMem").innerHTML = `<table><thead><tr><th>Member</th><th>Type</th><th>L (m)</th><th>N (kN)</th><th>M<sub>i</sub> (kNm)</th><th>M<sub>j</sub> (kNm)</th><th>σ/f<sub>y</sub></th><th>N/P<sub>cr</sub></th></tr></thead><tbody>${m.enames.map((n, e) => `<tr class="${e === iu || e === ib ? "hl" : ""}"><td>${n}</td><td>${typeName(e)}</td><td>${fx(r.el[e].L, 3)}</td><td>${fx(r.N[e], 2)}</td><td>${fx(r.Mi[e], 3)}</td><td>${fx(r.Mj[e], 3)}</td><td>${fx(r.util[e], 3)}</td><td>${fx(r.buck[e], 3)}</td></tr>`).join("")}</tbody></table>`;
+}
+function animate3D() {
+  if (!r3) return;
+  stopAnim();
+  if (reduceMotion) { lf3 = 1; draw3D(); return; }
+  const t0 = performance.now(), dur = 1800;
+  const f = now => { lf3 = Math.min(1, (now - t0) / dur); draw3D(); raf = lf3 < 1 ? requestAnimationFrame(f) : 0; };
+  raf = requestAnimationFrame(f);
+}
+function init3D() {
+  const host = $("in3d");
+  const on = e => {
+    const t = e.target, v = parseFloat(t.value);
+    switch (t.id) {
+      case "w3": if (isFinite(v)) p.W3 = v; break;
+      case "fz3": if (isFinite(v)) p.Fz3 = v; break;
+      case "nu3": if (isFinite(v)) p.nu = v; break;
+      case "fzN3": p.FzNode3 = +t.value; break;
+      case "ties3": p.ties3 = t.checked; break;
+      case "plan3": p.planBrace3 = t.checked; break;
+      case "side3": p.sideBrace3 = t.checked; break;
+      case "both3": p.loadBoth3 = t.checked; break;
+      default: return;
+    }
+    save(); d3stale = true; lf3 = 1; render3D();
+  };
+  host.addEventListener("change", on);
+  host.addEventListener("input", e => { if (e.target.type === "number") on(e); });
+  $("view3Seg").addEventListener("click", e => {
+    const b = e.target.closest("button[data-v3]"); if (!b) return;
+    const v = VIEWS3[b.dataset.v3]; yaw3 = v[0] * DEG; pitch3 = v[1] * DEG;
+    $("view3Seg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); draw3D();
+  });
+  $("defScale3").oninput = draw3D; $("showNames3").onchange = draw3D;
+  $("anim3").onclick = animate3D;
+  const cv = $("cv3d"); let drag = null;
+  cv.addEventListener("pointerdown", e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointermove", e => {
+    if (!drag) return;
+    yaw3 += (e.clientX - drag[0]) * 0.006; pitch3 = Math.max(-90 * DEG, Math.min(90 * DEG, pitch3 + (e.clientY - drag[1]) * 0.006));
+    drag = [e.clientX, e.clientY];
+    $("view3Seg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false"));
+    if (!raf) draw3D();
+  });
+  const end = () => { drag = null; };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
 }
 
 // ------------------------------------------------------------ animation
@@ -1574,7 +1931,7 @@ function renderBracing() {
 
 // ------------------------------------------------------------ wiring
 function init() {
-  initInputs(); initEditor();
+  initInputs(); initEditor(); init3D();
   $("tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (b) selectTab(b.dataset.tab); });
   $("viewSeg").addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (!b) return; view = b.dataset.v; $("viewSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderFrame(); });
   $("defScale").oninput = renderFrame; $("showNames").onchange = renderFrame;
