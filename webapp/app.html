@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pipe Frame Analyzer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: engineering workbench - input rail on the left, a drawing sheet with tabs on the right; stacks on phones. */
+:root {
+  --bg: #f6f5f9; --panel: #ffffff; --ink: #1d1a26; --muted: #625d70; --line: #dcd8e5; --soft: #efecf5;
+  --accent: #462c79; --accent-ink: #ffffff; --gold: #c98a00; --pos: #462c79; --neg: #b4531f;
+  --ok: #1f7a4d; --warn: #b07a00; --bad: #b3261e; --grid: #e7e4ee; --undeformed: #a9a3b8;
+  --serif: "Times New Roman", Times, "Liberation Serif", serif;
+  --mono: "Times New Roman", Times, serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15121c; --panel: #1e1a28; --ink: #ece9f3; --muted: #a69fb6; --line: #362f45; --soft: #262033;
+  --accent: #b9a1ea; --accent-ink: #17121f; --gold: #f1b82d; --pos: #b9a1ea; --neg: #f0915a;
+  --ok: #5cc590; --warn: #e8b440; --bad: #ff7b70; --grid: #2c2639; --undeformed: #5d5570; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #15121c; --panel: #1e1a28; --ink: #ece9f3; --muted: #a69fb6; --line: #362f45; --soft: #262033;
+  --accent: #b9a1ea; --accent-ink: #17121f; --gold: #f1b82d; --pos: #b9a1ea; --neg: #f0915a;
+  --ok: #5cc590; --warn: #e8b440; --bad: #ff7b70; --grid: #2c2639; --undeformed: #5d5570; color-scheme: dark }
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--ink); font-family: var(--serif); font-size: 16px; }
+body { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 32px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; padding-block: 18px 14px; border-bottom: 1px solid var(--line); }
+header.top h1 { margin: 0; font-size: 1.65rem; font-weight: 700; letter-spacing: .01em; text-wrap: balance; }
+header.top .sub { color: var(--muted); font-size: .98rem; }
+header.top .by { flex-basis: 100%; font-size: 1.02rem; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
+footer.credit { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: .92rem; }
+.wrap { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; margin-top: 16px; align-items: start; }
+@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+aside.rail { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px 14px; min-width: 0; }
+aside.rail details { border-bottom: 1px solid var(--line); padding-block: 8px; }
+aside.rail details:last-of-type { border-bottom: 0; }
+aside.rail summary { cursor: pointer; font-weight: 700; font-size: .82rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); padding-block: 4px; list-style-position: outside; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr) 118px; align-items: center; gap: 8px; margin-top: 7px; }
+.field label { font-size: .95rem; }
+.field label small { color: var(--muted); }
+.field input, .field select, .wide select { width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); font-variant-numeric: tabular-nums; }
+.wide { margin-top: 7px; display: grid; gap: 4px; }
+.wide label { font-size: .95rem; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
+.checks label { display: inline-flex; gap: 5px; align-items: center; font-size: .95rem; }
+.note { color: var(--muted); font-size: .9rem; margin: 8px 0 0; line-height: 1.35; }
+.btn { border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); border-radius: 6px; padding: 6px 14px; cursor: pointer; font-weight: 700; }
+.btn.ghost { background: transparent; color: var(--accent); }
+.btn.small { padding: 2px 9px; font-weight: 400; font-size: .9rem; }
+.btn:focus-visible, input:focus-visible, select:focus-visible, .tabs button:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+main { min-width: 0; }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; background: transparent; padding: 8px 13px; cursor: pointer; color: var(--muted); border-bottom: 3px solid transparent; font-size: 1rem; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 700; }
+section.tab { padding-top: 14px; }
+.sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; }
+.cv { width: 100%; display: block; }
+.cv.frame { height: 430px; }
+.cv.chart { height: 260px; }
+@media (max-width: 560px) { .cv.frame { height: 320px; } .cv.chart { height: 220px; } }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 8px; }
+.field.w { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 4px 11px; cursor: pointer; border-right: 1px solid var(--line); font-size: .95rem; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.card .k { font-size: .76rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.card .v { font-size: 1.45rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.card .s { font-size: .9rem; color: var(--muted); margin-top: 2px; }
+.pill { display: inline-block; font-size: .8rem; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; font-weight: 700; letter-spacing: .03em; }
+.pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: var(--bad); }
+.err { border: 1px solid var(--bad); color: var(--bad); background: var(--panel); border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+.tbl { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .95rem; }
+th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th { font-weight: 700; color: var(--muted); font-size: .85rem; }
+th:first-child, td:first-child { text-align: left; }
+tr.hl td { background: var(--soft); font-weight: 700; }
+h2 { font-size: 1.15rem; margin: 18px 0 4px; }
+h2:first-child { margin-top: 0; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.ed table input, .ed table select { width: 100%; min-width: 64px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); text-align: left; }
+.ed td { padding: 2px 4px; }
+.formula { font-size: 1.02rem; line-height: 1.55; max-width: 72ch; }
+.formula p { margin: 6px 0; }
+.formula code { font-family: var(--mono); font-style: italic; background: var(--soft); padding: 0 4px; border-radius: 3px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .9rem; color: var(--muted); margin-top: 6px; }
+.legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; }
+input[type="range"] { width: 160px; accent-color: var(--accent); }
+.cv.d3 { height: 470px; touch-action: none; cursor: grab; }
+.cv.d3:active { cursor: grabbing; }
+@media (max-width: 560px) { .cv.d3 { height: 300px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header class="top">
+  <h1>Pipe Frame Analyzer</h1>
+  <span class="sub">Braced pipe frames by the direct stiffness method · statics, 3-D model, modes, vehicle impact, buckling and parametric study</span>
+  <span class="by">Fahmida Mukarroma · CE 7405 · Louisiana State University</span>
+</header>
+
+<div class="wrap">
+<aside class="rail" id="rail">
+  <details open><summary>Structure</summary>
+    <div class="wide"><label for="structure">Analyse</label>
+      <select id="structure"><option>Braced pipe frame (sketch)</option><option>Custom (Structure editor tab)</option></select></div>
+    <p class="note" id="customNote" hidden>Nodes, members and loads come from the <b>Structure editor</b> tab. Sections, material, support springs and self-weight below still apply.</p>
+  </details>
+  <details open class="sk"><summary>Geometry (m)</summary>
+    <div class="field"><label for="H">Column height H <small>B-C, E-D</small></label><input id="H" type="number" step="0.1"></div>
+    <div class="field"><label for="a">Bay a <small>A-B</small></label><input id="a" type="number" step="0.1"></div>
+    <div class="field"><label for="b">Span b <small>C-D</small></label><input id="b" type="number" step="0.1"></div>
+    <div class="field"><label for="c">Bay c <small>E-F</small></label><input id="c" type="number" step="0.1"></div>
+  </details>
+  <details><summary>Material</summary>
+    <div class="wide"><label for="material">Grade</label><select id="material"></select></div>
+    <div class="field"><label for="E">E <small>GPa</small></label><input id="E" type="number" step="1"></div>
+    <div class="field"><label for="fy">Yield f<sub>y</sub> <small>MPa</small></label><input id="fy" type="number" step="1"></div>
+    <div class="field"><label for="rho">Density <small>kg/m³</small></label><input id="rho" type="number" step="10"></div>
+  </details>
+  <details><summary>Pipe sections (ASME B36.10M)</summary>
+    <div class="wide"><label for="mainPipe">Main pipe</label><select id="mainPipe"></select></div>
+    <div class="field"><label for="mainDo">D<sub>o</sub> <small>mm</small></label><input id="mainDo" type="number" step="0.1"></div>
+    <div class="field"><label for="mainT">t <small>mm</small></label><input id="mainT" type="number" step="0.01"></div>
+    <div class="wide"><label for="bracePipe">Brace pipe</label><select id="bracePipe"></select></div>
+    <div class="field"><label for="braceDo">D<sub>o</sub> <small>mm</small></label><input id="braceDo" type="number" step="0.1"></div>
+    <div class="field"><label for="braceT">t <small>mm</small></label><input id="braceT" type="number" step="0.01"></div>
+    <div class="field"><label for="Kbuck">Buckling factor K</label><input id="Kbuck" type="number" step="0.05" min="0.1"></div>
+  </details>
+  <details open class="sk"><summary>Bracing</summary>
+    <div class="checks" id="braceChecks"></div>
+    <div class="wide"><label for="braceType">Brace connection (BD, CE)</label><select id="braceType"><option>Pinned</option><option>Rigid</option></select></div>
+    <div class="checks"><label><input type="checkbox" id="endDiagFrame"> AC, DF as rigid pipe</label><label><input type="checkbox" id="memberBE"> Bottom member BE</label></div>
+    <div class="field"><label for="braceAlpha">Top of BD along CD <small>α (1 = at D)</small></label><input id="braceAlpha" type="number" step="0.05" min="0.05" max="1"></div>
+  </details>
+  <details class="skOnlySup"><summary>Supports</summary>
+    <div id="supGrid" class="sk"></div>
+    <div class="wide"><label for="supportMode">Support model</label><select id="supportMode"><option>Rigid</option><option>Flexible (springs)</option></select></div>
+    <div class="field"><label for="ks">Spring k<sub>s</sub> <small>kN/m</small></label><input id="ks" type="number" step="1000"></div>
+    <div class="field"><label for="kth">Spring k<sub>θ</sub> <small>kNm/rad</small></label><input id="kth" type="number" step="1000"></div>
+  </details>
+  <details open class="sk"><summary>Loads</summary>
+    <p class="note" style="margin-top:4px">Joint loads (kN, kNm). Fx + right, Fy + up.</p>
+    <div class="ed" id="loadEd"></div>
+    <p class="note">Distributed member loads w (kN/m, negative = down for Global Y).</p>
+    <div class="ed" id="mloadEd"></div>
+  </details>
+  <details><summary>Self-weight and mass</summary>
+    <div class="checks"><label><input type="checkbox" id="selfWeight"> Add self-weight of pipe + contents</label></div>
+    <div class="wide"><label for="content">Pipe contents</label><select id="content"></select></div>
+    <div class="field"><label for="jointMass">Extra mass per free joint <small>kg</small></label><input id="jointMass" type="number" step="10" min="0"></div>
+  </details>
+  <details><summary>Serviceability</summary>
+    <div class="field"><label for="driftLimit">Drift limit H /</label><input id="driftLimit" type="number" step="10" min="1"></div>
+  </details>
+  <div class="row"><button class="btn ghost small" id="resetBtn" type="button">Reset to defaults</button><span class="note" id="savedNote" style="margin:0"></span></div>
+</aside>
+
+<main>
+  <nav class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-tab="frame" aria-selected="true">Frame</button>
+    <button role="tab" data-tab="results">Results</button>
+    <button role="tab" data-tab="d3">3D model</button>
+    <button role="tab" data-tab="modes">Modes</button>
+    <button role="tab" data-tab="impact">Vehicle impact</button>
+    <button role="tab" data-tab="sweep">Parametric study</button>
+    <button role="tab" data-tab="bracing">Bracing comparison</button>
+    <button role="tab" data-tab="editor">Structure editor</button>
+    <button role="tab" data-tab="method">Method</button>
+  </nav>
+  <div id="errBox" class="err" hidden></div>
+
+  <section class="tab" data-tab="frame">
+    <div class="sheet">
+      <div class="toolbar">
+        <div class="seg" id="viewSeg">
+          <button data-v="deformed" aria-pressed="true">Deformed</button><button data-v="N">Axial N</button><button data-v="V">Shear V</button><button data-v="M">Moment M</button><button data-v="util">Checks</button>
+        </div>
+        <label class="note" style="margin:0">Deformation scale <input type="range" id="defScale" min="0.2" max="3" step="0.1" value="1"></label>
+        <label class="note" style="margin:0"><input type="checkbox" id="showNames" checked> Member names</label>
+      </div>
+      <canvas class="cv frame" id="cvFrame" aria-label="Frame drawing with supports, loads and the selected result"></canvas>
+      <div class="legend" id="frameLegend"></div>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="tab" data-tab="results" hidden>
+    <div class="sheet"><h2>Member forces and checks</h2><p class="note">N tension +. σ = |N|/A + M<sub>max</sub>/S, utilisation = σ/f<sub>y</sub>. Euler P<sub>cr</sub> = π²EI/(KL)². The highest values are highlighted.</p><div class="tbl" id="tblMembers"></div></div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="sheet"><h2>Joint displacements</h2><div class="tbl" id="tblDisp"></div></div>
+      <div class="sheet"><h2>Support reactions</h2><div class="tbl" id="tblReac"></div><p class="note" id="eqNote"></p></div>
+    </div>
+  </section>
+
+  <section class="tab" data-tab="d3" hidden>
+    <div class="sheet">
+      <div class="toolbar">
+        <div class="seg" id="view3Seg">
+          <button data-v3="iso" aria-pressed="true">3D</button><button data-v3="front">Front</button><button data-v3="top">Plan</button><button data-v3="end">End</button>
+        </div>
+        <label class="note" style="margin:0">Deformation scale <input type="range" id="defScale3" min="0.2" max="3" step="0.1" value="1"></label>
+        <button class="btn small" id="anim3" type="button">Animate loading</button>
+        <label class="note" style="margin:0"><input type="checkbox" id="showNames3" checked> Joint names</label>
+      </div>
+      <canvas class="cv d3" id="cv3d" aria-label="3-D view of the two pipe frames, undeformed and deformed. Drag to rotate."></canvas>
+      <div class="legend" id="leg3d"></div>
+      <p class="note">Drag the drawing (mouse or finger) to rotate it. X runs along the frame, Y is up, Z is out of the frame plane (the vehicle direction).</p>
+    </div>
+    <p class="note" id="note3d" hidden></p>
+    <div class="cards" id="cards3d"></div>
+    <div class="sheet" style="margin-top:12px" id="in3d">
+      <h2>Second frame and out-of-plane load</h2>
+      <div class="grid2">
+        <div>
+          <div class="field"><label for="w3">Frame spacing W <small>m</small></label><input id="w3" type="number" step="0.5" min="0.1"></div>
+          <div class="field"><label for="fzN3">Fz acts at joint <small>front frame</small></label><select id="fzN3"><option value="1">A</option><option value="2">B</option><option value="3">C</option><option value="4">D</option><option value="5">E</option><option value="6">F</option></select></div>
+          <div class="field"><label for="fz3">Out-of-plane load Fz <small>kN</small></label><input id="fz3" type="number" step="5"></div>
+          <div class="field"><label for="nu3">Poisson ratio ν <small>G = E/2(1+ν)</small></label><input id="nu3" type="number" step="0.01"></div>
+        </div>
+        <div>
+          <div class="checks" style="flex-direction:column;align-items:flex-start">
+            <label><input type="checkbox" id="ties3"> Ties C-C′ and D-D′ (main pipe)</label>
+            <label><input type="checkbox" id="plan3"> Roof plan braces C-D′, D-C′</label>
+            <label><input type="checkbox" id="side3"> End-plane braces B-C′, E-D′</label>
+            <label><input type="checkbox" id="both3"> In-plane joint loads on both frames</label>
+          </div>
+          <p class="note">The second frame is a copy of the sketch frame at Z = W, with the same pipes, supports and in-plane loads (front frame only unless ticked). Fixed supports are fixed in 3-D; pins and rollers are also held out of plane.</p>
+        </div>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="sheet"><h2>Joint displacements</h2><div class="tbl" id="tbl3dDisp"></div></div>
+      <div class="sheet"><h2>Member forces and checks</h2><div class="tbl" id="tbl3dMem"></div><p class="note">N tension +. M is the resultant of the two bending moments. σ = |N|/A + M/S.</p></div>
+    </div>
+  </section>
+
+  <section class="tab" data-tab="modes" hidden>
+    <div class="sheet">
+      <div class="toolbar">
+        <label class="note" style="margin:0">Mode <select id="modeSel"></select></label>
+        <button class="btn small" id="modePlay" type="button">Pause</button>
+      </div>
+      <canvas class="cv frame" id="cvMode" aria-label="Animated mode shape"></canvas>
+    </div>
+    <div class="sheet" style="margin-top:12px"><h2>Natural frequencies</h2><p class="note">Consistent mass matrix of the pipe steel, its contents and any joint masses. [K]{φ} = ω²[M]{φ}, modes normalised so φᵀMφ = 1.</p><div class="tbl" id="tblModes"></div></div>
+  </section>
+
+  <section class="tab" data-tab="impact" hidden>
+    <div class="grid2">
+      <div class="sheet">
+        <h2>Vehicle (elastic impact)</h2>
+        <div class="field"><label for="vNode">Impact joint</label><select id="vNode"></select></div>
+        <div class="field"><label for="vDir">Direction</label><select id="vDir"><option>X</option><option>Y</option></select></div>
+        <div class="field"><label for="vMass">Vehicle mass <small>kg</small></label><input id="vMass" type="number" value="1500" step="100"></div>
+        <div class="field"><label for="vSpeed">Speed <small>km/h</small></label><input id="vSpeed" type="number" value="30" step="5"></div>
+        <div class="field"><label for="vK">Crush stiffness k<sub>v</sub> <small>kN/m</small></label><input id="vK" type="number" value="300" step="50"></div>
+        <p class="note">EN 1991-1-7 Annex C uses k<sub>v</sub> = 300 kN/m for a car. The frame and the vehicle act as springs in series.</p>
+        <div class="row"><button class="btn" id="vSet" type="button">Set pulse and run</button></div>
+        <div class="formula note" id="vTxt"></div>
+      </div>
+      <div class="sheet">
+        <h2>Load history</h2>
+        <div class="field w"><label for="dSrc">Load source</label><select id="dSrc"><option>Joint force x f(t)</option><option>Static load case x f(t)</option><option>Ground acceleration X</option></select></div>
+        <div class="field w"><label for="dFun">f(t)</label><select id="dFun"></select></div>
+        <div class="field"><label for="dP0">P<sub>0</sub> <small>kN</small></label><input id="dP0" type="number" step="1"></div>
+        <div class="field"><label for="dTd">t<sub>d</sub> <small>s</small></label><input id="dTd" type="number" step="0.01"></div>
+        <div class="field"><label for="dFreq">Forcing f <small>Hz</small></label><input id="dFreq" type="number" value="5" step="0.5"></div>
+        <div class="field"><label for="dPGA">PGA <small>g</small></label><input id="dPGA" type="number" value="0.3" step="0.05"></div>
+        <div class="field"><label for="dZeta">Damping ζ <small>%</small></label><input id="dZeta" type="number" value="2" step="0.5"></div>
+        <div class="field"><label for="dT">Duration <small>s</small></label><input id="dT" type="number" value="2.5" step="0.5"></div>
+        <div class="field"><label for="mNode">Monitor joint</label><select id="mNode"></select></div>
+        <div class="field"><label for="mDir">Monitor direction</label><select id="mDir"><option>X</option><option>Y</option></select></div>
+        <div class="row"><button class="btn" id="dRun" type="button">Run time history</button><span class="note" id="dStatus" style="margin:0"></span></div>
+      </div>
+    </div>
+    <div class="cards" id="dCards"></div>
+    <div class="sheet" style="margin-top:12px"><h2>Response at the monitored joint</h2><canvas class="cv chart" id="cvDyn"></canvas><div class="legend" id="dynLegend"></div></div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="sheet"><h2>Frame at time t</h2>
+        <div class="toolbar"><button class="btn small" id="dPlay" type="button">Play</button><input type="range" id="dTime" min="0" max="1000" value="0" aria-label="Time"><span class="note" id="dTimeLbl" style="margin:0"></span></div>
+        <canvas class="cv chart" id="cvDynFrame" style="height:300px"></canvas></div>
+      <div class="sheet"><h2>Peak member response</h2><div class="tbl" id="tblDyn"></div></div>
+    </div>
+  </section>
+
+  <section class="tab" data-tab="sweep" hidden>
+    <div class="sheet">
+      <div class="toolbar"><label class="note" style="margin:0">Vary <select id="swSel"></select></label><button class="btn small" id="swRun" type="button">Run sweep</button><span class="note" id="swStatus" style="margin:0"></span></div>
+      <p class="note" id="swNote" hidden></p>
+      <div class="grid2">
+        <div><canvas class="cv chart" id="cvSw1"></canvas><div class="legend" id="swLeg1"></div></div>
+        <div><canvas class="cv chart" id="cvSw2"></canvas><div class="legend" id="swLeg2"></div></div>
+      </div>
+      <div class="tbl" id="tblSw"></div>
+    </div>
+  </section>
+
+  <section class="tab" data-tab="bracing" hidden>
+    <div class="sheet">
+      <p class="note" id="brNote">Five bracing layouts of the sketch frame under the current loads, pipes and supports.</p>
+      <canvas class="cv chart" id="cvBr"></canvas>
+      <div class="tbl" id="tblBr"></div>
+    </div>
+  </section>
+
+  <section class="tab" data-tab="editor" hidden>
+    <div class="sheet">
+      <h2>Worked examples</h2>
+      <p class="note" style="margin-top:2px">The two structures from the presentation, loaded and analysed in one click.</p>
+      <div class="row">
+        <button class="btn" id="exRack" type="button">Example: pipe rack</button>
+        <button class="btn" id="exTruss" type="button">Example: pipe bridge truss</button>
+      </div>
+      <p class="note">Pipe rack: 3 bays × 6 m, 2 tiers × 4 m, X-braced end bays, pipe load −8 kN/m, 20 kN lateral per tier, with self-weight of pipe and crude oil. Pipe bridge: 6-panel Pratt truss, 3 m panels, 3 m deep, pipe load −6 kN/m.</p>
+    </div>
+    <div class="sheet" style="margin-top:12px">
+      <h2>Structure preview</h2>
+      <canvas class="cv frame" id="cvEd" aria-label="Drawing of the structure defined in the tables below"></canvas>
+      <p class="note" id="edMsg"></p>
+    </div>
+    <div class="sheet" style="margin-top:12px">
+      <h2>Generate a structure</h2>
+      <div class="grid2">
+        <div>
+          <div class="field"><label for="tName">Template</label><select id="tName"></select></div>
+          <div class="field"><label for="tnb">Bays / panels</label><input id="tnb" type="number" min="1" step="1"></div>
+          <div class="field"><label for="tnt">Tiers</label><input id="tnt" type="number" min="1" step="1"></div>
+          <div class="field"><label for="tB">Bay width B <small>m</small></label><input id="tB" type="number" step="0.5"></div>
+        </div>
+        <div>
+          <div class="field"><label for="tHt">Tier height <small>m</small></label><input id="tHt" type="number" step="0.5"></div>
+          <div class="field"><label for="tBrace">Bracing</label><select id="tBrace"><option>X-brace end bays</option><option>X-brace all bays</option><option>Diagonal every bay</option><option>None</option></select></div>
+          <div class="field"><label for="twp">Pipe line load <small>kN/m</small></label><input id="twp" type="number" step="1"></div>
+          <div class="field"><label for="tFl">Lateral load per tier <small>kN</small></label><input id="tFl" type="number" step="1"></div>
+        </div>
+      </div>
+      <div class="row"><button class="btn" id="tGen" type="button">Generate and analyse</button><span class="note" style="margin:0">Replaces the tables below and switches the analysis to the custom structure.</span></div>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="sheet ed"><h2>Nodes</h2><div class="tbl" id="edNodes"></div></div>
+      <div class="sheet ed"><h2>Members</h2><div class="tbl" id="edMembers"></div></div>
+      <div class="sheet ed"><h2>Joint loads</h2><div class="tbl" id="edJ"></div></div>
+      <div class="sheet ed"><h2>Member loads</h2><div class="tbl" id="edM"></div></div>
+    </div>
+  </section>
+
+  <section class="tab" data-tab="method" hidden>
+    <div class="sheet formula">
+      <h2>What the program solves</h2>
+      <p>Each pipe member is a 2-D frame element with three degrees of freedom per joint (u, v, θ). Pin-ended braces keep only the axial term EA/L.</p>
+      <p>Element stiffness in local axes <code>k′</code>, rotated to global axes <code>k = Tᵀ k′ T</code>, assembled into <code>[K]</code>. Uniform member loads give fixed-end forces (wL/2, wL²/12) and equivalent joint loads <code>F<sub>eq</sub> = −Tᵀ Q<sub>F</sub></code>.</p>
+      <p>Supports remove degrees of freedom (rigid) or add springs k<sub>s</sub>, k<sub>θ</sub> to the diagonal (flexible). The free part is solved: <code>K<sub>ff</sub> D<sub>f</sub> = F<sub>f</sub></code>. Reactions <code>R = K D − F</code>, member end forces <code>q = k′ T d + Q<sub>F</sub></code>.</p>
+      <p>3-D model: the sketch frame is repeated at Z = W and joined by ties and braces. Each member is a 3-D frame element with six degrees of freedom per joint (u, v, w, θ<sub>x</sub>, θ<sub>y</sub>, θ<sub>z</sub>): axial EA/L, torsion GJ/L with J = 2I for a pipe and G = E/2(1+ν), and bending about both local axes. The 12×12 stiffness is rotated by <code>k = Tᵀ k′ T</code> with the direction cosines of the member and solved the same way. For the default frame it reproduces the MATLAB results: 53.007 mm at C for Fz = 50 kN, 0.768 mm for P = 100 kN only, and 1.558 mm when the plan and end braces are added.</p>
+      <p>Checks: stress <code>σ = |N|/A + M<sub>max</sub>/S</code> against f<sub>y</sub>; Euler buckling <code>P<sub>cr</sub> = π²EI/(KL)²</code> for every member in compression; drift at the top joint against H/limit.</p>
+      <p>Dynamics: consistent mass matrix, eigenvalues of <code>[K]{φ} = ω²[M]{φ}</code>, Rayleigh damping <code>C = a₀M + a₁K</code> with ζ at modes 1 and 2, and Newmark average acceleration (γ = ½, β = ¼).</p>
+      <p>Vehicle impact: frame stiffness at the impact point <code>k<sub>f</sub> = 1/u(unit load)</code>, in series with the crush stiffness, <code>k = 1/(1/k<sub>v</sub> + 1/k<sub>f</sub>)</code>. Energy balance ½mv² = ½kδ² gives a half-sine pulse with <code>P₀ = v√(mk)</code> and contact time <code>t<sub>d</sub> = π√(m/k)</code>.</p>
+      <p>This page runs the same equations as the MATLAB program PipeFrameAdvanced.m, rewritten in JavaScript, so it needs no MATLAB licence. For the default frame it gives the same numbers: u<sub>C</sub> = 0.752 mm, f₁ = 26.84 Hz, P₀ = 176.6 kN. The MATLAB program was also checked against OpenSees.</p>
+      <p class="note">Everything runs in your browser. Your inputs are remembered on this device only.</p>
+    </div>
+  </section>
+</main>
+</div>
+<footer class="credit">Pipe Frame Analyzer, developed by <b>Fahmida Mukarroma</b> for CE 7405, Louisiana State University. Web version of the MATLAB program PipeFrameAdvanced.m.</footer>
+
+<script src="solver.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const KEY = "pipeframe-inputs-v1";
+let p = loadSaved() || PF.defaults();
+let model = null, res = null, md = null, err = "";
+let tab = "frame", view = "deformed";
+let dyn = null, sw = null, swParam = PF.SWEEPS[0];
+
+function loadSaved() { try { const s = localStorage.getItem(KEY); if (!s) return null; const o = JSON.parse(s); return Object.assign(PF.defaults(), o); } catch (e) { return null; } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { } }
+
+// ------------------------------------------------------------ formatting
+function fmt(v, d = 3) {
+  if (v === null || v === undefined || !isFinite(v)) return "–";
+  if (v === 0) return "0";
+  const a = Math.abs(v);
+  if (a >= 1e5 || a < 1e-3) return v.toExponential(2).replace("e+", "e");
+  return Number(v.toPrecision(d)).toLocaleString("en-US", { maximumSignificantDigits: d });
+}
+const fx = (v, n = 2) => isFinite(v) ? v.toFixed(n) : "–";
+function pillFor(u) { return u >= 1 ? "bad" : u >= 0.8 ? "warn" : "ok"; }
+function status(u) { return u >= 1 ? "Exceeds" : u >= 0.8 ? "Close" : "OK"; }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ------------------------------------------------------------ inputs
+function opts(sel, list, val) { sel.innerHTML = list.map(o => `<option>${esc(o)}</option>`).join(""); if (val !== undefined) sel.value = val; }
+function initInputs() {
+  opts($("material"), PF.MATS.map(m => m[0]).concat(["Custom"]));
+  opts($("mainPipe"), PF.PIPES.map(m => m[0]).concat(["Custom"]));
+  opts($("bracePipe"), PF.PIPES.map(m => m[0]).concat(["Custom"]));
+  opts($("content"), PF.CONTENTS.map(c => c[0]));
+  opts($("dFun"), PF.TIME_FUNS);
+  opts($("swSel"), PF.SWEEPS);
+  opts($("tName"), PF.TEMPLATES);
+  $("braceChecks").innerHTML = ["AC", "BD", "CE", "DF"].map((n, k) => `<label><input type="checkbox" id="br${k}"> ${n}</label>`).join("");
+  $("supGrid").innerHTML = ["A", "B", "C", "D", "E", "F"].map((n, k) => `<div class="field"><label for="sup${k}">Joint ${n}</label><select id="sup${k}">${Object.keys(PF.SUPPORTS).map(s => `<option>${s}</option>`).join("")}</select></div>`).join("");
+  writeInputs();
+  $("rail").addEventListener("change", onRail);
+  $("rail").addEventListener("input", e => { if (e.target.type === "number") onRail(e); });
+  $("resetBtn").onclick = () => { p = PF.defaults(); writeInputs(); recompute(); };
+}
+function writeInputs() {
+  $("structure").value = p.structure;
+  ["H", "a", "b", "c", "Kbuck", "braceAlpha", "ks", "kth", "jointMass", "driftLimit"].forEach(k => $(k).value = p[k]);
+  $("material").value = p.material; $("E").value = p.E / 1e6; $("fy").value = p.fy / 1e3; $("rho").value = p.rho;
+  $("mainPipe").value = p.mainPipe; $("mainDo").value = +(p.mainDo * 1e3).toFixed(2); $("mainT").value = +(p.mainT * 1e3).toFixed(3);
+  $("bracePipe").value = p.bracePipe; $("braceDo").value = +(p.braceDo * 1e3).toFixed(2); $("braceT").value = +(p.braceT * 1e3).toFixed(3);
+  p.braces.forEach((b, k) => $("br" + k).checked = b);
+  $("braceType").value = p.braceType; $("endDiagFrame").checked = p.endDiagFrame; $("memberBE").checked = p.memberBE;
+  p.supTypes.forEach((s, k) => $("sup" + k).value = s);
+  $("supportMode").value = p.supportMode; $("selfWeight").checked = p.selfWeight; $("content").value = p.content;
+  $("w3").value = p.W3; $("fzN3").value = String(p.FzNode3); $("fz3").value = p.Fz3; $("nu3").value = p.nu;
+  $("ties3").checked = p.ties3; $("plan3").checked = p.planBrace3; $("side3").checked = p.sideBrace3; $("both3").checked = p.loadBoth3;
+  renderLoadEditors(); writeEditor(); showHide();
+}
+function showHide() {
+  const custom = PF.isCustomP(p);
+  document.querySelectorAll("#rail .sk").forEach(el => el.hidden = custom);
+  $("customNote").hidden = !custom;
+  const springs = p.supportMode !== "Rigid";
+  $("ks").disabled = !springs; $("kth").disabled = !springs;
+}
+function onRail(e) {
+  const id = e.target.id, v = e.target.value, num = parseFloat(v);
+  const setNum = (k, f = 1) => { if (isFinite(num)) p[k] = num * f; };
+  if (/^br\d$/.test(id)) p.braces[+id[2]] = e.target.checked;
+  else if (/^sup\d$/.test(id)) p.supTypes[+id[3]] = v;
+  else switch (id) {
+    case "structure": p.structure = v; break;
+    case "H": case "a": case "b": case "c": case "Kbuck": case "braceAlpha": case "ks": case "kth": case "jointMass": case "driftLimit": setNum(id); break;
+    case "material": { const m = PF.MATS.find(r => r[0] === v); p.material = v; if (m) { p.E = m[1] * 1e6; p.fy = m[2] * 1e3; p.rho = m[3]; $("E").value = m[1]; $("fy").value = m[2]; $("rho").value = m[3]; } break; }
+    case "E": setNum("E", 1e6); markCustom("material"); break;
+    case "fy": setNum("fy", 1e3); markCustom("material"); break;
+    case "rho": setNum("rho"); markCustom("material"); break;
+    case "mainPipe": case "bracePipe": { const pr = PF.PIPES.find(r => r[0] === v), w = id === "mainPipe" ? "main" : "brace"; p[id] = v; if (pr) { p[w + "Do"] = pr[1] / 1e3; p[w + "T"] = pr[2] / 1e3; $(w + "Do").value = pr[1]; $(w + "T").value = pr[2]; } break; }
+    case "mainDo": case "mainT": case "braceDo": case "braceT": setNum(id, 1e-3); markCustom(id.startsWith("main") ? "mainPipe" : "bracePipe"); break;
+    case "braceType": p.braceType = v; break;
+    case "endDiagFrame": case "memberBE": case "selfWeight": p[id] = e.target.checked; break;
+    case "supportMode": p.supportMode = v; break;
+    case "content": p.content = v; break;
+    default: return;
+  }
+  if (id === "structure" || /^br\d$/.test(id) || id === "braceAlpha" || id === "memberBE") renderLoadEditors();
+  showHide();
+  scheduleRecompute();
+}
+function markCustom(selId) { $(selId).value = "Custom"; p[selId] = "Custom"; }
+
+// small editable table: cols [{label, type:'num'|'text'|'select', options}], rows = array of arrays
+function editTable(host, cols, rows, onChange, newRow) {
+  const draw = () => {
+    host.innerHTML = `<table><thead><tr>${cols.map(c => `<th>${c.label}</th>`).join("")}<th></th></tr></thead><tbody>${rows.map((r, i) => `<tr>${cols.map((c, j) => {
+      const id = `${host.id}_${i}_${j}`;
+      if (c.type === "select") { const o = typeof c.options === "function" ? c.options() : c.options; const val = String(r[j]); const list = o.includes(val) ? o : [val].concat(o); return `<td><select id="${id}" data-i="${i}" data-j="${j}" aria-label="${c.label}">${list.map(x => `<option${x === val ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></td>`; }
+      return `<td><input id="${id}" data-i="${i}" data-j="${j}" aria-label="${c.label}" ${c.type === "num" ? 'type="number" step="any"' : 'type="text"'} value="${esc(r[j])}"></td>`;
+    }).join("")}<td><button class="btn ghost small" type="button" data-del="${i}" aria-label="Remove row">×</button></td></tr>`).join("")}</tbody></table>
+    <div class="row" style="margin-top:6px"><button class="btn ghost small" type="button" data-add="1">Add row</button></div>`;
+  };
+  draw();
+  host.onchange = host.oninput = e => {
+    const t = e.target;
+    if (t.dataset.i === undefined) return;
+    if (e.type === "input" && t.tagName === "SELECT") return;
+    const c = cols[+t.dataset.j];
+    rows[+t.dataset.i][+t.dataset.j] = c.type === "num" ? (parseFloat(t.value) || 0) : t.value;
+    onChange();
+  };
+  host.onclick = e => {
+    const t = e.target;
+    if (t.dataset.del !== undefined) { rows.splice(+t.dataset.del, 1); draw(); onChange(); }
+    else if (t.dataset.add) { rows.push(newRow()); draw(); onChange(); }
+  };
+  return draw;
+}
+function sketchMemberNames() { try { const q = PF.clone(p); q.structure = "Braced pipe frame (sketch)"; return PF.buildModel(q).enames; } catch (e) { return ["CD"]; } }
+function renderLoadEditors() {
+  const jn = ["A", "B", "C", "D", "E", "F"];
+  const rowsView = p.loadTable.map(r => [jn[r[0] - 1] || "C", r[1], r[2], r[3]]);
+  const sync = () => { p.loadTable = rowsView.map(r => [jn.indexOf(r[0]) + 1, +r[1] || 0, +r[2] || 0, +r[3] || 0]); scheduleRecompute(); };
+  editTable($("loadEd"), [{ label: "Joint", type: "select", options: jn }, { label: "Fx", type: "num" }, { label: "Fy", type: "num" }, { label: "M", type: "num" }], rowsView, sync, () => ["C", 0, 0, 0]);
+  editTable($("mloadEd"), [{ label: "Member", type: "select", options: sketchMemberNames }, { label: "Direction", type: "select", options: PF.LOAD_DIRS }, { label: "w", type: "num" }], p.memLoadTable, scheduleRecompute, () => ["CD", "Global Y", 0]);
+}
+function writeEditor() {
+  const g = p.templatePar;
+  $("tName").value = p.templateName; $("tnb").value = g.nb; $("tnt").value = g.nt; $("tB").value = g.B; $("tHt").value = g.Ht; $("tBrace").value = g.brace; $("twp").value = g.wp; $("tFl").value = g.Fl;
+  const cs = p.custom, onEd = () => { renderEditorSelects(); scheduleRecompute(); };
+  const nodeNames = () => cs.nodes.map(r => String(r[0]));
+  editTable($("edNodes"), [{ label: "Name", type: "text" }, { label: "X (m)", type: "num" }, { label: "Y (m)", type: "num" }, { label: "Support", type: "select", options: Object.keys(PF.SUPPORTS) }], cs.nodes, onEd, () => ["N" + (cs.nodes.length + 1), 0, 0, "Free"]);
+  renderEditorSelects = () => {
+    editTable($("edMembers"), [{ label: "Name", type: "text" }, { label: "Node i", type: "select", options: nodeNames }, { label: "Node j", type: "select", options: nodeNames }, { label: "Section", type: "select", options: ["Main pipe", "Brace pipe"] }, { label: "Ends", type: "select", options: ["Rigid", "Pinned"] }], cs.members, () => { redrawMemberLoads(); scheduleRecompute(); }, () => ["M" + (cs.members.length + 1), nodeNames()[0], nodeNames()[1] || nodeNames()[0], "Main pipe", "Rigid"]);
+    editTable($("edJ"), [{ label: "Node", type: "select", options: nodeNames }, { label: "Fx (kN)", type: "num" }, { label: "Fy (kN)", type: "num" }, { label: "M (kNm)", type: "num" }], cs.jloads, scheduleRecompute, () => [nodeNames()[0], 0, 0, 0]);
+    redrawMemberLoads();
+  };
+  const redrawMemberLoads = () => editTable($("edM"), [{ label: "Member", type: "select", options: () => cs.members.map(r => String(r[0])) }, { label: "Direction", type: "select", options: PF.LOAD_DIRS }, { label: "w (kN/m)", type: "num" }], cs.mloads, scheduleRecompute, () => [cs.members[0] ? cs.members[0][0] : "", "Global Y", 0]);
+  renderEditorSelects();
+}
+let renderEditorSelects = () => { };
+// the two worked examples of the MATLAB program (pf_export_example_videos)
+const EXAMPLES = {
+  rack: { templateName: "Multi-bay pipe rack", templatePar: { nb: 3, nt: 2, B: 6, Ht: 4, brace: "X-brace end bays", wp: -8, Fl: 20 }, selfWeight: true, content: "Crude oil" },
+  truss: { templateName: "Pipe bridge truss (Pratt)", templatePar: { nb: 6, nt: 1, B: 3, Ht: 3, brace: "None", wp: -6, Fl: 0 }, selfWeight: false, content: "Empty" }
+};
+function loadExample(k) {
+  const ex = EXAMPLES[k];
+  p.templateName = ex.templateName; p.templatePar = PF.clone(ex.templatePar);
+  p.custom = PF.template(ex.templateName, ex.templatePar);
+  p.selfWeight = ex.selfWeight; p.content = ex.content;
+  p.structure = "Custom (Structure editor tab)";
+  writeInputs(); recompute(); selectTab("frame");
+  document.querySelector("nav.tabs").scrollIntoView({ block: "start" });
+}
+function drawEditorPreview() {
+  const cv = $("cvEd"), msg = $("edMsg");
+  try {
+    const q = PF.clone(p); q.structure = "Custom (Structure editor tab)";
+    const m = PF.buildModel(q);
+    drawStructure(cv, { model: m, res: null, names: m.elems.length <= 60, pad: 40 });
+    msg.style.color = "";
+    msg.innerHTML = `${m.nodes.length} nodes, ${m.elems.length} members, ${3 * m.nodes.length} DOF (dashed = pin-ended brace). ` +
+      (PF.isCustomP(p) ? "This structure is being analysed: see the Frame and Results tabs." : "The left panel still analyses the sketch frame: choose <b>Custom</b> under Structure, or press Generate and analyse.");
+  } catch (e) {
+    setupCanvas(cv); msg.style.color = "var(--bad)"; msg.textContent = "Check the tables: " + e.message;
+  }
+}
+function initEditor() {
+  $("exRack").onclick = () => loadExample("rack");
+  $("exTruss").onclick = () => loadExample("truss");
+  $("tGen").onclick = () => {
+    const num = id => parseFloat($(id).value) || 0;
+    p.templateName = $("tName").value;
+    p.templatePar = { nb: Math.max(1, Math.round(num("tnb"))), nt: Math.max(1, Math.round(num("tnt"))), B: num("tB"), Ht: num("tHt"), brace: $("tBrace").value, wp: num("twp"), Fl: num("tFl") };
+    try { p.custom = PF.template(p.templateName, p.templatePar); } catch (e) { showErr(e.message); return; }
+    p.structure = "Custom (Structure editor tab)"; $("structure").value = p.structure;
+    writeEditor(); showHide(); recompute(); selectTab("frame");
+  };
+}
+
+// ------------------------------------------------------------ analysis
+let timer = 0;
+function scheduleRecompute() { clearTimeout(timer); timer = setTimeout(recompute, 120); }
+function showErr(m) { $("errBox").hidden = !m; $("errBox").textContent = m || ""; }
+function recompute() {
+  err = ""; md = null; dyn = null; sw = null; d3stale = true;
+  try { model = PF.buildModel(p); res = PF.solve(model); }
+  catch (e) { err = e.message; res = null; }
+  showErr(err ? "The model cannot be solved: " + err : "");
+  save();
+  refreshNodeLists();
+  render();
+}
+function getModal() { if (!md && res) { try { md = PF.modal(model, res, Math.min(8, res.free.length)); } catch (e) { md = { error: e.message }; } } return md; }
+function refreshNodeLists() {
+  if (!model) return;
+  const keep = id => $(id).value;
+  const names = model.names, freeX = names.filter((_, n) => !model.support[n][0] || isFinite(model.ks));
+  const prev = [keep("vNode"), keep("mNode")];
+  opts($("vNode"), names); opts($("mNode"), names);
+  const def = names[model.topNode];
+  $("vNode").value = names.includes(prev[0]) ? prev[0] : def;
+  $("mNode").value = names.includes(prev[1]) ? prev[1] : def;
+}
+
+// ------------------------------------------------------------ canvas helpers
+function setupCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+function arrow(ctx, x0, y0, x1, y1, col, head = 7, lw = 2) {
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  const a = Math.atan2(y1 - y0, x1 - x0);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - head * Math.cos(a - 0.4), y1 - head * Math.sin(a - 0.4)); ctx.lineTo(x1 - head * Math.cos(a + 0.4), y1 - head * Math.sin(a + 0.4)); ctx.closePath(); ctx.fill();
+}
+function frameXf(model, w, h, pad = 56) {
+  const X = model.nodes.map(n => n[0]), Y = model.nodes.map(n => n[1]);
+  const x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
+  const sx = (w - 2 * pad) / Math.max(x1 - x0, 1e-6), sy = (h - 2 * pad) / Math.max(y1 - y0, 1e-6);
+  const s = Math.min(sx, sy, 400);
+  const ox = (w - s * (x1 - x0)) / 2 - s * x0, oy = (h + s * (y1 - y0)) / 2 + s * y0;
+  return { s, X: x => ox + s * x, Y: y => oy - s * y, span: Math.max(x1 - x0, y1 - y0, 1e-6) };
+}
+function drawSupports(ctx, model, T, col) {
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.4;
+  model.support.forEach((s, n) => {
+    if (!s.some(v => v)) return;
+    const x = T.X(model.nodes[n][0]), y = T.Y(model.nodes[n][1]), code = s.join("");
+    ctx.beginPath();
+    if (code === "111") {
+      ctx.moveTo(x - 13, y + 1); ctx.lineTo(x + 13, y + 1); ctx.stroke();
+      for (let k = -12; k <= 12; k += 6) { ctx.beginPath(); ctx.moveTo(x + k, y + 1); ctx.lineTo(x + k - 5, y + 8); ctx.stroke(); }
+    } else {
+      ctx.moveTo(x, y); ctx.lineTo(x - 9, y + 13); ctx.lineTo(x + 9, y + 13); ctx.closePath(); ctx.stroke();
+      if (code !== "110") { ctx.beginPath(); ctx.arc(x - 4, y + 17, 3, 0, 7); ctx.arc(x + 4, y + 17, 3, 0, 7); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(x - 13, y + (code === "110" ? 14 : 21)); ctx.lineTo(x + 13, y + (code === "110" ? 14 : 21)); ctx.stroke();
+    }
+    if (isFinite(model.ks)) { ctx.font = "italic 12px " + css("--serif"); ctx.fillText("k", x + 15, y + 12); }
+  });
+}
+function drawLoads(ctx, model, T, col) {
+  ctx.font = "13px " + css("--serif");
+  model.loads.forEach((l, n) => {
+    const x = T.X(model.nodes[n][0]), y = T.Y(model.nodes[n][1]);
+    ctx.fillStyle = col;
+    if (l[0]) { const d = Math.sign(l[0]); arrow(ctx, x - d * 52, y, x - d * 6, y, col); ctx.textAlign = d > 0 ? "right" : "left"; ctx.fillText(`${fmt(Math.abs(l[0]))} kN`, x - d * 56, y - 5); }
+    if (l[1]) { const d = Math.sign(l[1]); arrow(ctx, x, y + d * 50, x, y + d * 6, col); ctx.textAlign = "left"; ctx.fillText(`${fmt(Math.abs(l[1]))} kN`, x + 6, y + d * 44); }
+    if (l[2]) { ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, 16, -2.4, 1.4, l[2] < 0); ctx.stroke(); ctx.textAlign = "left"; ctx.fillText(`${fmt(Math.abs(l[2]))} kNm`, x + 18, y - 16); }
+  });
+  ctx.textAlign = "left";
+  model.wglob.forEach((wg, e) => {
+    const mag = Math.hypot(wg[0], wg[1]); if (!mag || model.selfWeight && Math.abs(mag - Math.abs(model.wself[e])) < 1e-9) return;
+    const [i, j] = model.elems[e], ux = wg[0] / mag, uy = wg[1] / mag;
+    for (let k = 1; k < 8; k++) {
+      const t = k / 8, x = T.X(model.nodes[i][0] + t * (model.nodes[j][0] - model.nodes[i][0])), y = T.Y(model.nodes[i][1] + t * (model.nodes[j][1] - model.nodes[i][1]));
+      arrow(ctx, x - ux * 22, y + uy * 22, x - ux * 3, y + uy * 3, col, 5, 1.2);
+    }
+    const t = 0.5, xm = T.X(model.nodes[i][0] + t * (model.nodes[j][0] - model.nodes[i][0])), ym = T.Y(model.nodes[i][1] + t * (model.nodes[j][1] - model.nodes[i][1]));
+    ctx.fillStyle = col; ctx.fillText(`${fmt(mag)} kN/m`, xm - ux * 28 + 4, ym + uy * 28 - 4);
+  });
+}
+// main structure drawing
+function drawStructure(cv, o) {
+  const { ctx, w, h } = setupCanvas(cv);
+  const m = o.model, r = o.res;
+  if (!m) return;
+  const T = frameXf(m, w, h, o.pad || 60);
+  const ink = css("--ink"), mut = css("--muted"), und = css("--undeformed"), acc = css("--accent"), gold = css("--gold"), pos = css("--pos"), neg = css("--neg");
+  const serif = css("--serif");
+  // undeformed members
+  m.elems.forEach(([i, j], e) => {
+    ctx.strokeStyle = o.U || o.diagram ? und : ink; ctx.lineWidth = m.etype[e] === 1 ? 3 : 1.8;
+    ctx.setLineDash(m.truss[e] ? [6, 4] : []);
+    ctx.beginPath(); ctx.moveTo(T.X(m.nodes[i][0]), T.Y(m.nodes[i][1])); ctx.lineTo(T.X(m.nodes[j][0]), T.Y(m.nodes[j][1])); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  drawSupports(ctx, m, T, mut);
+  // deformed shape
+  if (o.U && r) {
+    const md = PF.maxDefl(m, r, o.U, o.fac ?? 1) || 1e-12;
+    const sc = o.fixedScale ? o.fixedScale : 0.09 * T.span / md * (o.userScale || 1);
+    m.elems.forEach((_, e) => {
+      const pts = PF.memberShape(m, r, e, o.U, sc, o.fac ?? 1);
+      ctx.strokeStyle = acc; ctx.lineWidth = m.etype[e] === 1 ? 3 : 2; ctx.setLineDash(m.truss[e] ? [6, 4] : []);
+      ctx.beginPath(); pts.forEach((q, k) => k ? ctx.lineTo(T.X(q[0]), T.Y(q[1])) : ctx.moveTo(T.X(q[0]), T.Y(q[1]))); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    o.scaleUsed = sc;
+  }
+  // force diagrams
+  if (o.diagram && r) {
+    const vals = m.elems.map((_, e) => Array.from({ length: 21 }, (_, k) => { const x = r.el[e].L * k / 20, f = PF.internal(m, r.q[e], e, x); return o.diagram === "M" ? -f.M : f[o.diagram]; }));
+    const vmax = Math.max(1e-9, ...vals.flat().map(Math.abs));
+    const sc = 0.11 * T.span / vmax;
+    ctx.font = "12px " + serif;
+    m.elems.forEach((_, e) => {
+      const E = r.el[e], [xi, yi] = m.nodes[E.i], nx = -E.s, ny = E.c, v = vals[e];
+      if (v.every(x => Math.abs(x) < 1e-6 * vmax)) return;
+      for (let k = 0; k < 20; k++) {
+        const x0 = E.L * k / 20, x1 = E.L * (k + 1) / 20, a = v[k], b = v[k + 1];
+        ctx.fillStyle = (a + b) >= 0 ? pos : neg; ctx.globalAlpha = 0.28;
+        ctx.beginPath();
+        ctx.moveTo(T.X(xi + x0 * E.c), T.Y(yi + x0 * E.s)); ctx.lineTo(T.X(xi + x0 * E.c + sc * a * nx), T.Y(yi + x0 * E.s + sc * a * ny));
+        ctx.lineTo(T.X(xi + x1 * E.c + sc * b * nx), T.Y(yi + x1 * E.s + sc * b * ny)); ctx.lineTo(T.X(xi + x1 * E.c), T.Y(yi + x1 * E.s)); ctx.closePath(); ctx.fill();
+      }
+      ctx.globalAlpha = 1; ctx.strokeStyle = ink; ctx.lineWidth = 1;
+      ctx.beginPath(); v.forEach((a, k) => { const x = E.L * k / 20, X = T.X(xi + x * E.c + sc * a * nx), Y = T.Y(yi + x * E.s + sc * a * ny); k ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.stroke();
+      let km = 0; v.forEach((a, k) => { if (Math.abs(a) > Math.abs(v[km])) km = k; });
+      const x = E.L * km / 20, a = v[km];
+      ctx.fillStyle = ink; ctx.textAlign = "center";
+      const off = Math.sign(a || 1) * 10;
+      ctx.fillText(fmt(o.diagram === "M" ? -a : a, 3), T.X(xi + x * E.c + sc * a * nx) + off * nx, T.Y(yi + x * E.s + sc * a * ny) - off * ny + 4);
+    });
+    ctx.textAlign = "left";
+  }
+  // utilisation colouring
+  if (o.util && r) {
+    const ok = css("--ok"), warn = css("--warn"), bad = css("--bad");
+    ctx.font = "12px " + serif;
+    m.elems.forEach(([i, j], e) => {
+      const u = Math.max(r.util[e], r.buck[e]);
+      ctx.strokeStyle = u >= 1 ? bad : u >= 0.8 ? warn : ok; ctx.lineWidth = m.etype[e] === 1 ? 5 : 3.5;
+      ctx.setLineDash(m.truss[e] ? [7, 4] : []);
+      ctx.beginPath(); ctx.moveTo(T.X(m.nodes[i][0]), T.Y(m.nodes[i][1])); ctx.lineTo(T.X(m.nodes[j][0]), T.Y(m.nodes[j][1])); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+  }
+  // loads
+  if (o.loads !== false) drawLoads(ctx, m, T, gold);
+  // node and member labels
+  ctx.font = "bold 14px " + serif; ctx.fillStyle = ink;
+  m.names.forEach((n, k) => { if (m.names.length <= 40) ctx.fillText(n, T.X(m.nodes[k][0]) + 6, T.Y(m.nodes[k][1]) - 7); });
+  if (o.names) {
+    ctx.font = "12px " + serif; ctx.fillStyle = mut;
+    m.elems.forEach(([i, j], e) => {
+      const xm = T.X((m.nodes[i][0] + m.nodes[j][0]) / 2), ym = T.Y((m.nodes[i][1] + m.nodes[j][1]) / 2);
+      let lab = m.enames[e];
+      if (o.util && r) lab += `  ${fx(r.util[e], 2)}` + (r.buck[e] > 0.005 ? ` | ${fx(r.buck[e], 2)}` : "");
+      ctx.fillText(lab, xm + 4, ym - 4);
+    });
+  }
+  return o;
+}
+
+// line chart: series [{x, y, label, color, dash, width}], opts {xlabel, ylabel, logx, hlines:[{y,label,color}], vline, points}
+function niceTicks(a, b, n = 5) {
+  if (!(b > a)) { b = a + 1; }
+  const step0 = (b - a) / n, mag = 10 ** Math.floor(Math.log10(step0)), r = step0 / mag;
+  const step = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag;
+  const t = []; for (let v = Math.ceil(a / step) * step; v <= b + step * 1e-6; v += step) t.push(+v.toPrecision(12));
+  return t;
+}
+function lineChart(cv, series, o = {}) {
+  const { ctx, w, h } = setupCanvas(cv);
+  const serif = css("--serif"), ink = css("--ink"), mut = css("--muted"), grid = css("--grid");
+  const L = 62, R = 14, Tp = o.marks ? 30 : 14, B = 42;
+  const tx = v => o.logx ? Math.log10(v) : v;
+  const xs = series.flatMap(s => s.x).filter(isFinite).map(tx), ys = series.flatMap(s => s.y).filter(isFinite).concat((o.hlines || []).map(l => l.y));
+  if (!xs.length || !ys.length) return;
+  let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(0, ...ys), y1 = Math.max(...ys);
+  if (o.yZero === false) { y0 = Math.min(...ys); }
+  if (y1 - y0 < 1e-15) { y1 = y0 + 1; }
+  const yt = niceTicks(y0, y1, 5); y0 = Math.min(y0, yt[0]); y1 = Math.max(y1, yt[yt.length - 1]);
+  if (x1 === x0) x1 = x0 + 1;
+  const X = v => L + (tx(v) - x0) / (x1 - x0) * (w - L - R), Y = v => h - B - (v - y0) / (y1 - y0) * (h - B - Tp);
+  ctx.font = "12px " + serif; ctx.lineWidth = 1;
+  yt.forEach(v => { ctx.strokeStyle = grid; ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(w - R, Y(v)); ctx.stroke(); ctx.fillStyle = mut; ctx.textAlign = "right"; ctx.fillText(fmt(v, 3), L - 6, Y(v) + 4); });
+  const xtv = o.logx ? Array.from({ length: Math.floor(x1) - Math.ceil(x0) + 1 }, (_, k) => 10 ** (Math.ceil(x0) + k)) : niceTicks(x0, x1, Math.max(3, Math.min(7, Math.floor((w - L) / 70))));
+  ctx.textAlign = "center";
+  xtv.forEach(v => { if (tx(v) < x0 - 1e-9 || tx(v) > x1 + 1e-9) return; ctx.strokeStyle = grid; ctx.beginPath(); ctx.moveTo(X(v), Tp); ctx.lineTo(X(v), h - B); ctx.stroke(); ctx.fillStyle = mut; ctx.fillText(o.logx ? "10" + String(Math.round(Math.log10(v))).replace(/\d/g, d => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]) : fmt(v, 3), X(v), h - B + 16); });
+  ctx.strokeStyle = mut; ctx.beginPath(); ctx.moveTo(L, Tp); ctx.lineTo(L, h - B); ctx.lineTo(w - R, h - B); ctx.stroke();
+  ctx.fillStyle = ink; ctx.fillText(o.xlabel || "", L + (w - L - R) / 2, h - 8);
+  ctx.save(); ctx.translate(14, Tp + (h - B - Tp) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(o.ylabel || "", 0, 0); ctx.restore();
+  (o.hlines || []).forEach(l => { ctx.strokeStyle = l.color || css("--bad"); ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(L, Y(l.y)); ctx.lineTo(w - R, Y(l.y)); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = l.color || css("--bad"); ctx.textAlign = "right"; ctx.fillText(l.label || "", w - R - 4, Y(l.y) - 5); });
+  if (o.vline !== undefined) { ctx.strokeStyle = mut; ctx.beginPath(); ctx.moveTo(X(o.vline), Tp); ctx.lineTo(X(o.vline), h - B); ctx.stroke(); }
+  series.forEach(s => {
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 2; ctx.setLineDash(s.dash || []);
+    ctx.beginPath(); let started = false;
+    s.x.forEach((xv, k) => { const yv = s.y[k]; if (!isFinite(yv)) { started = false; return; } started ? ctx.lineTo(X(xv), Y(yv)) : ctx.moveTo(X(xv), Y(yv)); started = true; });
+    ctx.stroke(); ctx.setLineDash([]);
+    if (s.points) { ctx.fillStyle = s.color; s.x.forEach((xv, k) => { if (isFinite(s.y[k])) { ctx.beginPath(); ctx.arc(X(xv), Y(s.y[k]), 3, 0, 7); ctx.fill(); } }); }
+  });
+  (o.marks || []).forEach(mk => { ctx.fillStyle = mk.color; ctx.beginPath(); ctx.arc(X(mk.x), Y(mk.y), 5, 0, 7); ctx.fill(); ctx.textAlign = "left"; ctx.fillText(mk.label, X(mk.x) + 8, Y(mk.y) - 6); });
+  ctx.textAlign = "left";
+}
+function legend(el, items) { el.innerHTML = items.map(i => `<span><i style="background:${i.color}${i.dash ? ";background:repeating-linear-gradient(90deg," + i.color + " 0 5px,transparent 5px 8px)" : ""}"></i>${i.label}</span>`).join(""); }
+
+// ------------------------------------------------------------ tabs
+function selectTab(t) {
+  tab = t;
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
+  document.querySelectorAll("section.tab").forEach(s => s.hidden = s.dataset.tab !== t);
+  try { sessionStorage.setItem("pf-tab", t); } catch (e) { }
+  render();
+}
+function render() {
+  stopAnim();
+  if (tab === "frame") renderFrame();
+  else if (tab === "results") renderResults();
+  else if (tab === "d3") render3D();
+  else if (tab === "modes") renderModes();
+  else if (tab === "impact") renderImpact();
+  else if (tab === "sweep") renderSweep();
+  else if (tab === "bracing") renderBracing();
+  else if (tab === "editor") drawEditorPreview();
+}
+
+function renderFrame() {
+  const o = { model, res, names: $("showNames").checked, userScale: +$("defScale").value };
+  if (res && view === "deformed") o.U = res.U;
+  if (res && ["N", "V", "M"].includes(view)) o.diagram = view;
+  if (res && view === "util") o.util = true;
+  drawStructure($("cvFrame"), o);
+  const lg = [];
+  if (view === "deformed" && res) lg.push({ color: css("--accent"), label: `Deformed shape, magnified ${fmt(o.scaleUsed, 3)}×` }, { color: css("--undeformed"), label: "Undeformed" });
+  if (["N", "V", "M"].includes(view)) lg.push({ color: css("--pos"), label: view === "N" ? "Tension" : "Positive" }, { color: css("--neg"), label: view === "N" ? "Compression" : "Negative" }, { color: css("--gold"), label: `Loads; values in kN${view === "M" ? "m (drawn on the tension side)" : ""}` });
+  if (view === "util") lg.push({ color: css("--ok"), label: "Below 0.8" }, { color: css("--warn"), label: "0.8 to 1.0" }, { color: css("--bad"), label: "Above 1.0" }, { color: css("--muted"), label: "Labels: σ/fy | N/Pcr" });
+  lg.push({ color: css("--undeformed"), label: "Dashed = pin-ended brace", dash: true });
+  legend($("frameLegend"), lg);
+  if (!res) { $("cards").innerHTML = ""; return; }
+  const top = model.names[model.topNode];
+  const drift = Math.abs(res.uTop), dA = res.driftAllow;
+  const mdl = getModal();
+  $("cards").innerHTML = [
+    card(`Drift at ${top}`, `${fx(res.uTop * 1e3, 3)} mm`, `limit H/${p.driftLimit} = ${fx(dA * 1e3, 1)} mm <span class="pill ${drift <= dA ? "ok" : "bad"}">${drift <= dA ? "OK" : "Exceeds"}</span>`),
+    card("Lateral stiffness", isFinite(res.Klat) ? `${fmt(res.Klat, 4)} kN/m` : "–", isFinite(res.Klat) ? "ΣFx / u at the top joint" : "no horizontal joint load"),
+    card("Stress utilisation", fx(res.maxUtil, 3), `max in ${res.maxUtilMember} <span class="pill ${pillFor(res.maxUtil)}">${status(res.maxUtil)}</span>`),
+    card("Buckling N / Pcr", fx(res.maxBuck, 3), `max in ${res.maxBuckMember}, K = ${p.Kbuck} <span class="pill ${pillFor(res.maxBuck)}">${status(res.maxBuck)}</span>`),
+    card("First frequency", mdl && mdl.f ? `${fx(mdl.f[0], 2)} Hz` : "–", mdl && mdl.f ? `T₁ = ${fx(mdl.T[0], 4)} s` : (mdl && mdl.error) || ""),
+    card("Steel mass", `${fmt(res.totalMass, 4)} kg`, `${res.free.length} free DOFs · equilibrium error ${fmt(Math.max(...res.eq.map(Math.abs)), 2)}`)
+  ].join("");
+}
+function card(k, v, s) { return `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`; }
+
+function renderResults() {
+  if (!res) { ["tblMembers", "tblDisp", "tblReac"].forEach(i => $(i).innerHTML = ""); return; }
+  const iu = model.enames.indexOf(res.maxUtilMember), ib = model.enames.indexOf(res.maxBuckMember);
+  $("tblMembers").innerHTML = `<table><thead><tr><th>Member</th><th>Type</th><th>L (m)</th><th>N (kN)</th><th>V<sub>i</sub> (kN)</th><th>M<sub>i</sub> (kNm)</th><th>M<sub>j</sub> (kNm)</th><th>M<sub>max</sub> (kNm)</th><th>σ (MPa)</th><th>σ/f<sub>y</sub></th><th>P<sub>cr</sub> (kN)</th><th>N/P<sub>cr</sub></th></tr></thead><tbody>${model.enames.map((n, e) => `<tr class="${e === iu || e === ib ? "hl" : ""}"><td>${n}</td><td>${model.etype[e] === 1 ? "Main" : "Brace"}${model.truss[e] ? ", pinned" : ""}</td><td>${fx(res.el[e].L, 3)}</td><td>${fx(res.N[e], 2)}</td><td>${fx(res.V[e], 2)}</td><td>${fx(res.Mi[e], 3)}</td><td>${fx(res.Mj[e], 3)}</td><td>${fx(res.Mmax[e], 3)}</td><td>${fx(res.sig[e] / 1e3, 2)}</td><td>${fx(res.util[e], 3)}</td><td>${fx(res.Pcr[e], 1)}</td><td>${fx(res.buck[e], 3)}</td></tr>`).join("")}</tbody></table>`;
+  $("tblDisp").innerHTML = `<table><thead><tr><th>Joint</th><th>u (mm)</th><th>v (mm)</th><th>θ (mrad)</th></tr></thead><tbody>${model.names.map((n, k) => `<tr><td>${n}</td><td>${fx(res.U[3 * k] * 1e3, 4)}</td><td>${fx(res.U[3 * k + 1] * 1e3, 4)}</td><td>${fx(res.U[3 * k + 2] * 1e3, 4)}</td></tr>`).join("")}</tbody></table>`;
+  $("tblReac").innerHTML = `<table><thead><tr><th>Support</th><th>R<sub>x</sub> (kN)</th><th>R<sub>y</sub> (kN)</th><th>M (kNm)</th></tr></thead><tbody>${model.names.map((n, k) => model.support[k].some(v => v) ? `<tr><td>${n}</td><td>${fx(res.R[3 * k], 3)}</td><td>${fx(res.R[3 * k + 1], 3)}</td><td>${fx(res.R[3 * k + 2], 3)}</td></tr>` : "").join("")}</tbody></table>`;
+  $("eqNote").textContent = `Equilibrium of loads + reactions: ΣFx = ${fmt(res.eq[0], 2)} kN, ΣFy = ${fmt(res.eq[1], 2)} kN, ΣM = ${fmt(res.eq[2], 2)} kNm.`;
+}
+
+// ------------------------------------------------------------ 3-D model
+let m3 = null, r3 = null, err3 = "", d3stale = true;
+const DEG = Math.PI / 180, VIEWS3 = { iso: [35, 22], front: [0, 0], top: [0, 90], end: [90, 0] };
+let yaw3 = 35 * DEG, pitch3 = 22 * DEG, lf3 = 1;
+function compute3D() {
+  d3stale = false;
+  try { m3 = PF.build3D(p); r3 = PF.solve3D(m3); err3 = ""; } catch (e) { m3 = null; r3 = null; err3 = e.message; }
+}
+function scale3D() {
+  const U = r3.U, X = m3.nodes.map(n => n[0]);
+  let mx = 0; for (let n = 0; n < m3.nodes.length; n++) mx = Math.max(mx, Math.abs(U[6 * n]), Math.abs(U[6 * n + 1]), Math.abs(U[6 * n + 2]));
+  let sc = 0.12 * (Math.max(...X) - Math.min(...X)) / Math.max(mx, 1e-15);
+  const e = 10 ** Math.floor(Math.log10(sc)); sc = e * Math.round(sc / e);
+  return sc * +$("defScale3").value;
+}
+function draw3D() {
+  const cv = $("cv3d"), { ctx, w, h } = setupCanvas(cv);
+  if (!r3) return;
+  const serif = css("--serif"), ink = css("--ink"), mut = css("--muted"), und = css("--undeformed"), gold = css("--gold");
+  const cols = { 1: css("--accent"), 2: css("--neg"), 3: css("--ok") };
+  const P = m3.nodes, ax = [0, 1, 2].map(c => [Math.min(...P.map(q => q[c])), Math.max(...P.map(q => q[c]))]);
+  const cen = ax.map(a => (a[0] + a[1]) / 2), span = ax[0][1] - ax[0][0];
+  const cy = Math.cos(yaw3), sy = Math.sin(yaw3), cp = Math.cos(pitch3), sp = Math.sin(pitch3);
+  const pr = q => { const x = q[0] - cen[0], y = q[1] - cen[1], z = q[2] - cen[2], d = x * sy + z * cy; return [x * cy - z * sy, y * cp + d * sp]; };
+  const corners = []; for (const x of ax[0]) for (const y of ax[1]) for (const z of ax[2]) corners.push(pr([x, y, z]));
+  const bx = [Math.min(...corners.map(c => c[0])), Math.max(...corners.map(c => c[0]))], by = [Math.min(...corners.map(c => c[1])), Math.max(...corners.map(c => c[1]))];
+  const pad = w < 500 ? 34 : 58, s = Math.min((w - 2 * pad) / Math.max(bx[1] - bx[0], 1e-6), (h - 2 * pad) / Math.max(by[1] - by[0], 1e-6));
+  const ox = w / 2 - s * (bx[0] + bx[1]) / 2, oy = h / 2 + s * (by[0] + by[1]) / 2;
+  const S = q => { const a = pr(q); return [ox + s * a[0], oy - s * a[1]]; };
+  const line = (pts, col, lw, dash) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.beginPath(); pts.forEach((q, k) => { const a = S(q); k ? ctx.lineTo(a[0], a[1]) : ctx.moveTo(a[0], a[1]); }); ctx.stroke(); ctx.setLineDash([]); };
+  // undeformed
+  m3.elems.forEach(([i, j], e) => line([P[i], P[j]], und, 1.2, m3.etype[e] === 2 ? [5, 4] : null));
+  // deformed
+  const sc = scale3D();
+  m3.elems.forEach((_, e) => line(PF.memberShape3D(m3, r3, e, sc, lf3), cols[m3.etype[e]], m3.etype[e] === 1 ? 2.6 : 1.7));
+  // supports
+  ctx.fillStyle = mut;
+  P.forEach((q, n) => { if (m3.support[n].some(v => v)) { const a = S(q); ctx.fillRect(a[0] - 5, a[1] - 5, 10, 10); } });
+  // loads (drawn at the undeformed joint, length 15 % of the frame length)
+  ctx.font = "bold 13px " + serif;
+  m3.loads.forEach((l, n) => [0, 1, 2].forEach(c => {
+    const F = l[c] * lf3; if (!F) return;
+    const dv = [0, 0, 0]; dv[c] = Math.sign(F) * 0.15 * span;
+    const a = S(P[n].map((v, k) => v - dv[k])), b = S(P[n]);
+    arrow(ctx, a[0], a[1], b[0], b[1], gold, 9, 2.6);
+    ctx.fillStyle = gold; ctx.textAlign = "center"; ctx.fillText(`${fmt(Math.abs(F), 3)} kN`, a[0], a[1] - 6);
+  }));
+  // joint names
+  if ($("showNames3").checked) {
+    ctx.fillStyle = ink; ctx.font = "bold 13px " + serif; ctx.textAlign = "center";
+    P.forEach((q, n) => { const a = S([q[0], q[1] + 0.05 * span, q[2]]); ctx.fillText(m3.names[n], a[0], a[1]); });
+  }
+  // axis triad
+  const o = [pad * 0.7, h - pad * 0.7], L = 26, dirs = [[1, 0, 0, "X"], [0, 1, 0, "Y"], [0, 0, 1, "Z"]];
+  ctx.font = "12px " + serif;
+  for (const [x, y, z, nm] of dirs) {
+    const d = x * sy + z * cy, e = [x * cy - z * sy, y * cp + d * sp];
+    if (Math.hypot(e[0], e[1]) < 0.15) { ctx.fillStyle = mut; ctx.fillText(nm + " ⊙", o[0] + 4, o[1] + 4); continue; }
+    arrow(ctx, o[0], o[1], o[0] + L * e[0], o[1] - L * e[1], mut, 5, 1.3);
+    ctx.fillStyle = mut; ctx.textAlign = "center"; ctx.fillText(nm, o[0] + (L + 9) * e[0], o[1] - (L + 9) * e[1] + 4);
+  }
+  ctx.textAlign = "left"; ctx.fillStyle = mut; ctx.font = "13px " + serif;
+  ctx.fillText(`Deformed ×${fmt(sc, 3)}, load ${Math.round(lf3 * 100)} %: max |d| = ${fx(lf3 * r3.maxDisp * 1e3, 3)} mm at ${r3.maxDispNode}`, 10, 18);
+  legend($("leg3d"), [{ color: und, label: "Undeformed" }, { color: cols[1], label: "Frame pipe" }, { color: cols[2], label: "Brace" }, { color: cols[3], label: "Tie" }, { color: gold, label: "Loads" }]);
+}
+function render3D() {
+  if (d3stale) compute3D();
+  $("note3d").hidden = !PF.isCustomP(p);
+  $("note3d").textContent = "The 3D model is always built from the braced pipe frame of the sketch (with the current sections, material, supports and joint loads), as in the MATLAB program.";
+  if (!r3) {
+    setupCanvas($("cv3d")); $("cards3d").innerHTML = `<div class="err" style="grid-column:1/-1">The 3-D model cannot be solved: ${esc(err3)}</div>`;
+    ["tbl3dDisp", "tbl3dMem"].forEach(i => $(i).innerHTML = ""); return;
+  }
+  draw3D();
+  const r = r3, m = m3, uz = r.U[6 * m.FzNode + 2], nC = 2;
+  const typeName = e => (m.etype[e] === 1 ? "Frame" : m.etype[e] === 2 ? "Brace" : "Tie") + (m.truss[e] ? ", pinned" : "");
+  $("cards3d").innerHTML = [
+    card("Largest displacement", `${fx(r.maxDisp * 1e3, 3)} mm`, `at joint ${r.maxDispNode}`),
+    card(`Out-of-plane stiffness at ${m.names[m.FzNode]}`, m.Fz && Math.abs(uz) > 0 ? `${fmt(m.Fz / uz, 4)} kN/m` : "–", m.Fz ? `Fz / uz, uz = ${fx(uz * 1e3, 3)} mm` : "no out-of-plane load"),
+    card("Joint C (front)", `${fx(r.U[6 * nC] * 1e3, 3)} mm`, `in-plane ux; uz = ${fx(r.U[6 * nC + 2] * 1e3, 3)} mm`),
+    card("Stress utilisation", fx(r.maxUtil, 3), `max in ${r.maxUtilMember} <span class="pill ${pillFor(r.maxUtil)}">${status(r.maxUtil)}</span>`),
+    card("Buckling N / Pcr", fx(r.maxBuck, 3), `max in ${r.maxBuckMember}, K = ${p.Kbuck} <span class="pill ${pillFor(r.maxBuck)}">${status(r.maxBuck)}</span>`),
+    card("Steel mass", `${fmt(r.totalMass, 4)} kg`, `${r.free.length} free DOFs · equilibrium error ${fmt(Math.max(...r.eq.map(Math.abs)), 2)}`)
+  ].join("");
+  const key = new Set([2, 3, m.nBase + 2, m.nBase + 3, r.iMaxDisp]);
+  $("tbl3dDisp").innerHTML = `<table><thead><tr><th>Joint</th><th>u<sub>x</sub> (mm)</th><th>u<sub>y</sub> (mm)</th><th>u<sub>z</sub> (mm)</th><th>|d| (mm)</th></tr></thead><tbody>${m.names.map((n, k) => `<tr class="${key.has(k) ? "hl" : ""}"><td>${n}</td><td>${fx(r.U[6 * k] * 1e3, 4)}</td><td>${fx(r.U[6 * k + 1] * 1e3, 4)}</td><td>${fx(r.U[6 * k + 2] * 1e3, 4)}</td><td>${fx(Math.hypot(r.U[6 * k], r.U[6 * k + 1], r.U[6 * k + 2]) * 1e3, 4)}</td></tr>`).join("")}</tbody></table>`;
+  const iu = r.iMaxUtil, ib = r.iMaxBuck;
+  $("tbl3dMem").innerHTML = `<table><thead><tr><th>Member</th><th>Type</th><th>L (m)</th><th>N (kN)</th><th>M<sub>i</sub> (kNm)</th><th>M<sub>j</sub> (kNm)</th><th>σ/f<sub>y</sub></th><th>N/P<sub>cr</sub></th></tr></thead><tbody>${m.enames.map((n, e) => `<tr class="${e === iu || e === ib ? "hl" : ""}"><td>${n}</td><td>${typeName(e)}</td><td>${fx(r.el[e].L, 3)}</td><td>${fx(r.N[e], 2)}</td><td>${fx(r.Mi[e], 3)}</td><td>${fx(r.Mj[e], 3)}</td><td>${fx(r.util[e], 3)}</td><td>${fx(r.buck[e], 3)}</td></tr>`).join("")}</tbody></table>`;
+}
+function animate3D() {
+  if (!r3) return;
+  stopAnim();
+  if (reduceMotion) { lf3 = 1; draw3D(); return; }
+  const t0 = performance.now(), dur = 1800;
+  const f = now => { lf3 = Math.min(1, (now - t0) / dur); draw3D(); raf = lf3 < 1 ? requestAnimationFrame(f) : 0; };
+  raf = requestAnimationFrame(f);
+}
+function init3D() {
+  const host = $("in3d");
+  const on = e => {
+    const t = e.target, v = parseFloat(t.value);
+    switch (t.id) {
+      case "w3": if (isFinite(v)) p.W3 = v; break;
+      case "fz3": if (isFinite(v)) p.Fz3 = v; break;
+      case "nu3": if (isFinite(v)) p.nu = v; break;
+      case "fzN3": p.FzNode3 = +t.value; break;
+      case "ties3": p.ties3 = t.checked; break;
+      case "plan3": p.planBrace3 = t.checked; break;
+      case "side3": p.sideBrace3 = t.checked; break;
+      case "both3": p.loadBoth3 = t.checked; break;
+      default: return;
+    }
+    save(); d3stale = true; lf3 = 1; render3D();
+  };
+  host.addEventListener("change", on);
+  host.addEventListener("input", e => { if (e.target.type === "number") on(e); });
+  $("view3Seg").addEventListener("click", e => {
+    const b = e.target.closest("button[data-v3]"); if (!b) return;
+    const v = VIEWS3[b.dataset.v3]; yaw3 = v[0] * DEG; pitch3 = v[1] * DEG;
+    $("view3Seg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); draw3D();
+  });
+  $("defScale3").oninput = draw3D; $("showNames3").onchange = draw3D;
+  $("anim3").onclick = animate3D;
+  const cv = $("cv3d"); let drag = null;
+  cv.addEventListener("pointerdown", e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointermove", e => {
+    if (!drag) return;
+    yaw3 += (e.clientX - drag[0]) * 0.006; pitch3 = Math.max(-90 * DEG, Math.min(90 * DEG, pitch3 + (e.clientY - drag[1]) * 0.006));
+    drag = [e.clientX, e.clientY];
+    $("view3Seg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false"));
+    if (!raf) draw3D();
+  });
+  const end = () => { drag = null; };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+}
+
+// ------------------------------------------------------------ animation
+let raf = 0, animFn = null;
+function stopAnim() { cancelAnimationFrame(raf); raf = 0; }
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let modePlaying = !reduceMotion;
+function renderModes() {
+  const m = getModal();
+  if (!res || !m || m.error) { $("tblModes").innerHTML = m && m.error ? `<p class="note">${esc(m.error)}</p>` : ""; return; }
+  const sel = $("modeSel"), prev = sel.value;
+  opts(sel, m.f.map((f, k) => `Mode ${k + 1}: ${fx(f, 2)} Hz`));
+  sel.selectedIndex = Math.max(0, Math.min(m.f.length - 1, prev ? +prev.split(":")[0].slice(5) - 1 : 0));
+  $("tblModes").innerHTML = `<table><thead><tr><th>Mode</th><th>f (Hz)</th><th>T (s)</th><th>ω (rad/s)</th><th>Mass in X (%)</th><th>Mass in Y (%)</th></tr></thead><tbody>${m.f.map((f, k) => `<tr class="${k === sel.selectedIndex ? "hl" : ""}"><td>${k + 1}</td><td>${fx(f, 3)}</td><td>${fx(m.T[k], 4)}</td><td>${fx(m.omega[k], 2)}</td><td>${fx(100 * m.effX[k], 1)}</td><td>${fx(100 * m.effY[k], 1)}</td></tr>`).join("")}</tbody></table><p class="note">Total mass in motion: ${fmt(m.massX * 1000, 4)} kg in X, ${fmt(m.massY * 1000, 4)} kg in Y.</p>`;
+  const k = sel.selectedIndex, phi = m.Phi[k];
+  $("modePlay").textContent = modePlaying ? "Pause" : "Play";
+  let t0 = performance.now();
+  const frame = now => {
+    const a = modePlaying ? Math.sin((now - t0) / 1000 * 2 * Math.PI * 0.6) : 1;
+    const U = phi.map(v => v * a);
+    const mdv = PF.maxDefl(model, res, phi, 0) || 1;
+    drawStructure($("cvMode"), { model, res, U, fac: 0, fixedScale: 0.1 * frameXf(model, $("cvMode").clientWidth, $("cvMode").clientHeight).span / mdv, loads: false, names: false });
+    if (modePlaying) raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+}
+
+// ------------------------------------------------------------ impact
+function readDyn() {
+  const num = id => parseFloat($(id).value);
+  return { zeta: (num("dZeta") || 0) / 100, source: $("dSrc").value, node: model.names.indexOf($("vNode").value), dir: $("vDir").value,
+    P0: num("dP0") || 0, func: $("dFun").value, td: num("dTd") || 0.05, freq: num("dFreq") || 1, PGA: num("dPGA") || 0, Tend: Math.max(0.05, num("dT") || 1), dt: 0,
+    monNode: model.names.indexOf($("mNode").value), monDir: $("mDir").value };
+}
+function setPulse() {
+  if (!res) return false;
+  try {
+    const n = model.names.indexOf($("vNode").value), dir = $("vDir").value;
+    const v = PF.vehiclePulse(model, res, n, dir, +$("vMass").value, +$("vSpeed").value, +$("vK").value);
+    $("dP0").value = v.P0.toFixed(1); $("dTd").value = v.td.toFixed(4);
+    $("dSrc").value = "Joint force x f(t)"; $("dFun").value = "Half-sine pulse (vehicle impact)";
+    $("mNode").value = $("vNode").value; $("mDir").value = dir;
+    const Tend = Math.max(+$("dT").value || 0, 10 * v.td); $("dT").value = +Tend.toFixed(3);
+    $("vTxt").innerHTML = `<p>k<sub>frame</sub> at ${esc($("vNode").value)} (${dir}) = 1/u(unit load) = ${fmt(v.Kd, 4)} kN/m<br>k = 1/(1/k<sub>v</sub> + 1/k<sub>frame</sub>) = ${fmt(v.ke, 4)} kN/m<br>m = ${fmt(v.m, 4)} t, v = ${fx(v.v, 2)} m/s, kinetic energy ${fx(v.KE, 2)} kJ<br><b>P₀ = v√(mk) = ${fx(v.P0, 1)} kN</b>, <b>t<sub>d</sub> = π√(m/k) = ${fx(v.td, 4)} s</b></p>`;
+    return true;
+  } catch (e) { $("vTxt").innerHTML = `<p style="color:var(--bad)">${esc(e.message)}</p>`; return false; }
+}
+function runDyn() {
+  if (!res) return;
+  const m = getModal(); if (!m || m.error) { $("dStatus").textContent = m ? m.error : ""; return; }
+  const o = readDyn();
+  if (o.source === "Joint force x f(t)" && (o.node < 0 || !res.free.includes(3 * o.node + (o.dir === "Y" ? 1 : 0)))) { $("dStatus").textContent = "The loaded joint is restrained in that direction: choose a free joint."; return; }
+  $("dStatus").textContent = "Running…";
+  setTimeout(() => {
+    const t0 = performance.now();
+    try { dyn = PF.dynamic(model, res, o, m); dyn.o = o; $("dStatus").textContent = `${dyn.t.length.toLocaleString()} steps of Δt = ${fmt(dyn.dt, 3)} s in ${Math.round(performance.now() - t0)} ms`; }
+    catch (e) { dyn = null; $("dStatus").textContent = e.message; }
+    renderImpact();
+  }, 20);
+}
+let dynPlaying = false, dynTried = null, vehicleMode = true, swTried = null;
+function renderImpact() {
+  if (!res) return;
+  if (!dyn) {
+    $("dCards").innerHTML = ""; $("tblDyn").innerHTML = "";
+    if (dynTried !== res) { dynTried = res; if (vehicleMode) setPulse(); runDyn(); }
+    return;
+  }
+  const d = dyn, mon = `${model.names[d.o.monNode]} ${d.o.monDir}`;
+  const iu = d.peakUtil.indexOf(Math.max(...d.peakUtil));
+  const peakComp = model.enames.map((n, e) => d.peakNc[e] / res.Pcr[e]);
+  const ibk = peakComp.indexOf(Math.max(...peakComp));
+  $("dCards").innerHTML = [
+    card(`Peak displacement ${mon}`, `${fx(d.peak * 1e3, 3)} mm`, `at t = ${fx(d.tpeak, 4)} s`),
+    card("Static value", `${fx(Math.abs(d.ust) * 1e3, 3)} mm`, `peak load applied statically`),
+    card("DAF", d.isEQ ? "–" : fx(d.DAF, 3), "dynamic / static displacement"),
+    card("Peak utilisation", fx(d.peakUtil[iu], 3), `${model.enames[iu]} at t = ${fx(d.tUtil[iu], 4)} s <span class="pill ${pillFor(d.peakUtil[iu])}">${status(d.peakUtil[iu])}</span>`),
+    card("Peak N / Pcr", fx(peakComp[ibk], 3), `${model.enames[ibk]}, compression, K = ${p.Kbuck} <span class="pill ${pillFor(peakComp[ibk])}">${status(peakComp[ibk])}</span>`),
+    card("Peak base shear", `${fmt(Math.max(...Array.from(d.Vb).map(Math.abs)), 4)} kN`, `T₁ = ${fx(d.T1, 4)} s, ζ = ${fx(d.zeta * 100, 1)} %`)
+  ].join("");
+  const ms = d.t.length > 3000 ? Math.ceil(d.t.length / 3000) : 1, idx = d.t.map((_, i) => i).filter(i => i % ms === 0);
+  const tt = idx.map(i => d.t[i]), uu = idx.map(i => d.um[i] * 1e3);
+  const umax = Math.max(1e-12, ...uu.map(Math.abs));
+  const ff = idx.map(i => d.ft[i] * umax);
+  lineChart($("cvDyn"), [
+    { x: tt, y: ff, color: css("--gold"), dash: [5, 4], width: 1.5 },
+    { x: tt, y: uu, color: css("--accent") }], { xlabel: "Time t (s)", ylabel: `u at ${mon} (mm)`, yZero: true,
+    marks: [{ x: d.tpeak, y: d.um[d.t.indexOf(d.tpeak)] * 1e3, color: css("--bad"), label: `peak ${fx(d.peak * 1e3, 3)} mm` }] });
+  legend($("dynLegend"), [{ color: css("--accent"), label: "Displacement (mm)" }, { color: css("--gold"), label: d.isEQ ? "Ground acceleration shape (scaled)" : "Load f(t), scaled to the peak displacement", dash: true }]);
+  $("tblDyn").innerHTML = `<table><thead><tr><th>Member</th><th>peak |N| (kN)</th><th>peak |M| (kNm)</th><th>σ/f<sub>y</sub></th><th>at t (s)</th><th>peak compression (kN)</th><th>N/P<sub>cr</sub></th></tr></thead><tbody>${model.enames.map((n, e) => `<tr class="${e === iu || e === ibk ? "hl" : ""}"><td>${n}</td><td>${fx(d.peakN[e], 2)}</td><td>${fx(d.peakM[e], 3)}</td><td>${fx(d.peakUtil[e], 3)}</td><td>${fx(d.tUtil[e], 4)}</td><td>${fx(d.peakNc[e], 2)}</td><td${peakComp[e] >= 1 ? ' style="color:var(--bad);font-weight:700"' : ""}>${fx(peakComp[e], 3)}</td></tr>`).join("")}</tbody></table><p class="note">N/P<sub>cr</sub> uses the largest compression during the history (Euler, K = ${p.Kbuck}). Values of 1 or more mean the member would buckle.</p>`;
+  drawDynFrame();
+}
+function drawDynFrame() {
+  if (!dyn) return;
+  const d = dyn, k = Math.min(d.t.length - 1, Math.round(+$("dTime").value / 1000 * (d.t.length - 1)));
+  let mxd = 0; const step = Math.max(1, Math.floor(d.t.length / 80));
+  if (!d.mxd) { for (let i = 0; i < d.t.length; i += step) mxd = Math.max(mxd, PF.maxDefl(model, res, d.U[i], d.wfac[i])); d.mxd = mxd || 1e-9; }
+  const cv = $("cvDynFrame");
+  drawStructure(cv, { model, res, U: d.U[k], fac: d.wfac[k], fixedScale: 0.1 * frameXf(model, cv.clientWidth, cv.clientHeight).span / d.mxd, loads: false, names: false, pad: 40 });
+  $("dTimeLbl").textContent = `t = ${fx(d.t[k], 4)} s, u = ${fx(d.um[k] * 1e3, 3)} mm`;
+}
+function playDyn() {
+  if (!dyn) return;
+  dynPlaying = !dynPlaying; $("dPlay").textContent = dynPlaying ? "Pause" : "Play";
+  if (!dynPlaying) { stopAnim(); return; }
+  let last = performance.now(), pos = +$("dTime").value; if (pos >= 1000) pos = 0;
+  const T = dyn.t[dyn.t.length - 1], speed = 1000 / Math.max(T * 10, 3);   // slider units per second: 10x slow motion, at least 3 s
+  const f = now => { pos += (now - last) / 1000 * speed; last = now; $("dTime").value = Math.min(1000, pos); drawDynFrame();
+    if (pos < 1000 && dynPlaying) raf = requestAnimationFrame(f); else { dynPlaying = false; $("dPlay").textContent = "Play"; } };
+  raf = requestAnimationFrame(f);
+}
+
+// ------------------------------------------------------------ sweep
+function runSweep() {
+  if (!res) return;
+  swParam = $("swSel").value; $("swStatus").textContent = "Running…";
+  setTimeout(() => {
+    const t0 = performance.now();
+    try { sw = PF.sweep(p, swParam); $("swStatus").textContent = `${sw.x.length} analyses in ${Math.round(performance.now() - t0)} ms for the ${sw.isCustom ? "Structure editor model" : "braced pipe frame (sketch)"}`; }
+    catch (e) { sw = null; $("swStatus").textContent = e.message; }
+    renderSweep();
+  }, 20);
+}
+function renderSweep() {
+  if (!res) return;
+  if (!sw) { if (swTried !== res) { swTried = res; runSweep(); } return; }
+  const S = sw, acc = css("--accent"), gold = css("--gold"), neg = css("--neg"), bad = css("--bad");
+  $("swNote").hidden = !S.note; $("swNote").textContent = S.note;
+  const s1 = [{ x: S.x, y: S.uMax.map(v => v * 1e3), color: acc, points: true }], l1 = [{ color: acc, label: "Largest joint displacement" }];
+  const hl = [];
+  if (!S.isCustom) {
+    s1.push({ x: S.x, y: S.uTop.map(v => Math.abs(v) * 1e3), color: gold, dash: [5, 4], points: true }, { x: S.x, y: S.uBare.map(v => Math.abs(v) * 1e3), color: neg, points: true });
+    l1.push({ color: gold, label: "Drift at C, braced", dash: true }, { color: neg, label: "Drift at C, bare frame" });
+    if (Math.max(...S.uBare.map(Math.abs)) < 20 * res.driftAllow) hl.push({ y: res.driftAllow * 1e3, label: `H/${p.driftLimit}` });
+  }
+  lineChart($("cvSw1"), s1, { xlabel: S.xlabel, ylabel: "Displacement (mm)", logx: S.logx, hlines: hl });
+  legend($("swLeg1"), l1);
+  lineChart($("cvSw2"), [{ x: S.x, y: S.util, color: acc, points: true }, { x: S.x, y: S.buck, color: neg, points: true, dash: [5, 4] }], { xlabel: S.xlabel, ylabel: "Ratio", logx: S.logx, hlines: [{ y: 1, label: "limit 1.0", color: bad }] });
+  legend($("swLeg2"), [{ color: acc, label: "Max stress utilisation σ/fy" }, { color: neg, label: "Max N/Pcr (buckling)", dash: true }]);
+  $("tblSw").innerHTML = `<table><thead><tr><th>${esc(S.xlabel)}</th><th>u<sub>max</sub> (mm)</th><th>u<sub>top</sub> (mm)</th><th>K<sub>lat</sub> (kN/m)</th><th>σ/f<sub>y</sub></th><th>N/P<sub>cr</sub></th><th>f₁ (Hz)</th></tr></thead><tbody>${S.x.map((x, i) => `<tr class="${i === S.iBest ? "hl" : ""}"><td>${fmt(x, 4)}</td><td>${fx(S.uMax[i] * 1e3, 4)}</td><td>${fx(S.uTop[i] * 1e3, 4)}</td><td>${fmt(S.Klat[i], 4)}</td><td>${fx(S.util[i], 3)}</td><td>${fx(S.buck[i], 3)}</td><td>${fx(S.f1[i], 2)}</td></tr>`).join("")}</tbody></table>`;
+}
+
+// ------------------------------------------------------------ bracing comparison
+function renderBracing() {
+  if (!res) return;
+  let C;
+  try { C = PF.compare(p); } catch (e) { $("tblBr").innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
+  $("brNote").textContent = PF.isCustomP(p) ? "This comparison uses the braced pipe frame of the sketch (with the current sections, material, supports and loads). Switch the structure to the sketch frame to see it on the Frame tab." : "Five bracing layouts of the sketch frame under the current loads, pipes and supports.";
+  const cv = $("cvBr"), { ctx, w, h } = setupCanvas(cv);
+  const serif = css("--serif"), ink = css("--ink"), mut = css("--muted"), acc = css("--accent"), grid = css("--grid");
+  const L = 150, R = 80, rowH = (h - 30) / C.rows.length, kmax = Math.max(...C.rows.map(r => r.Klat).filter(isFinite));
+  ctx.font = "13px " + serif;
+  C.rows.forEach((r, k) => {
+    const y = 10 + k * rowH, bw = isFinite(r.Klat) ? (w - L - R) * r.Klat / kmax : 0;
+    ctx.fillStyle = ink; ctx.textAlign = "right"; ctx.fillText(r.name, L - 10, y + rowH / 2 + 4);
+    ctx.fillStyle = grid; ctx.fillRect(L, y + 6, w - L - R, rowH - 12);
+    ctx.fillStyle = acc; ctx.fillRect(L, y + 6, Math.max(bw, 1), rowH - 12);
+    ctx.fillStyle = ink; ctx.textAlign = "left"; ctx.fillText(`${fmt(r.Klat, 4)} kN/m`, L + Math.max(bw, 1) + 6, y + rowH / 2 + 4);
+  });
+  ctx.fillStyle = mut; ctx.textAlign = "left"; ctx.fillText("Lateral stiffness K = ΣFx / u at C", L, h - 6);
+  $("tblBr").innerHTML = `<table><thead><tr><th>Layout</th><th>u<sub>C</sub> (mm)</th><th>K<sub>lat</sub> (kN/m)</th><th>× bare</th><th>added steel (kg)</th><th>kN/m per kg</th><th>σ/f<sub>y</sub></th><th>N/P<sub>cr</sub></th><th>drift</th></tr></thead><tbody>${C.rows.map(r => `<tr><td>${r.name}</td><td>${fx(r.uTop * 1e3, 4)}</td><td>${fmt(r.Klat, 4)}</td><td>${fx(r.gain, 1)}</td><td>${fx(r.addedMass, 1)}</td><td>${fx(r.eff, 1)}</td><td>${fx(r.maxUtil, 3)}</td><td>${fx(r.maxBuck, 3)}</td><td><span class="pill ${r.driftOK ? "ok" : "bad"}">${r.driftOK ? "OK" : "Exceeds"}</span></td></tr>`).join("")}</tbody></table><p class="note">Allowable drift H/${p.driftLimit} = ${fx(C.driftAllow * 1e3, 1)} mm.</p>`;
+}
+
+// ------------------------------------------------------------ wiring
+function init() {
+  initInputs(); initEditor(); init3D();
+  $("tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (b) selectTab(b.dataset.tab); });
+  $("viewSeg").addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (!b) return; view = b.dataset.v; $("viewSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderFrame(); });
+  $("defScale").oninput = renderFrame; $("showNames").onchange = renderFrame;
+  $("modeSel").onchange = renderModes;
+  $("modePlay").onclick = () => { modePlaying = !modePlaying; renderModes(); };
+  $("vSet").onclick = () => { vehicleMode = true; if (setPulse()) runDyn(); };
+  ["dP0", "dTd", "dSrc", "dFun"].forEach(id => $(id).addEventListener("change", () => vehicleMode = false));
+  $("dRun").onclick = runDyn;
+  $("dTime").oninput = () => { if (dynPlaying) { dynPlaying = false; stopAnim(); $("dPlay").textContent = "Play"; } drawDynFrame(); };
+  $("dPlay").onclick = playDyn;
+  $("swRun").onclick = runSweep;
+  $("swSel").onchange = runSweep;
+  let rt = 0, lastW = 0;
+  new ResizeObserver(en => { const wv = Math.round(en[0].contentRect.width); if (wv === lastW) return; lastW = wv; clearTimeout(rt); rt = setTimeout(render, 80); }).observe(document.querySelector("main"));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  let t = "frame"; try { t = sessionStorage.getItem("pf-tab") || "frame"; } catch (e) { }
+  recompute();
+  selectTab(t);
+}
+init();
+</script>
