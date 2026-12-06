@@ -1,4 +1,4 @@
-%% 
+%% CE 7405_Fahmida Mukarroma
 function PipeFrameAdvanced(mode)
 %PIPEFRAMEADVANCED  Advanced single-file version of the braced pipe frame tool.
 %   PipeFrameAdvanced            - open the GUI
@@ -1123,7 +1123,7 @@ tg.SelectionChangedFcn = @(~,~)autoFill();
     end
 
     function sc = autoScale()
-        span = max(range(model.nodes(:,1)),range(model.nodes(:,2)));
+        span = max(pf_range(model.nodes(:,1)),pf_range(model.nodes(:,2)));
         sc = 0.12*span / max(pf_max_defl(model,res,1),eps);   % includes sag between joints
         sc = 10^floor(log10(sc)) * round(sc/10^floor(log10(sc)));   % tidy number
     end
@@ -1449,7 +1449,7 @@ tg.SelectionChangedFcn = @(~,~)autoFill();
         if isempty(modal), return; end
         k = find(strcmp(h.dMode.Items,h.dMode.Value),1);  if isempty(k), k = 1; end
         ph = modal.Phi(:,k);
-        span = max(range(model.nodes(:,1)),range(model.nodes(:,2)));
+        span = max(pf_range(model.nodes(:,1)),pf_range(model.nodes(:,2)));
         r2 = res;  r2.U = ph;  r2.wfac = 0;
         m2 = model;  m2.loads = 0*model.loads;  m2.wglob = 0*model.wglob;
         pf_plot_frame(axDy1,m2,r2,0.12*span/pf_max_defl(model,r2,0),1);
@@ -1563,7 +1563,7 @@ tg.SelectionChangedFcn = @(~,~)autoFill();
         d = dynRes;
         [~,k] = min(abs(d.t - tt));
         h.dSlLbl.Text = sprintf('t = %.3f s',d.t(k));
-        span = max(range(model.nodes(:,1)),range(model.nodes(:,2)));
+        span = max(pf_range(model.nodes(:,1)),pf_range(model.nodes(:,2)));
         sc = 0.12*span/max(d.maxTrans,eps);
         sc = 10^floor(log10(sc)) * round(sc/10^floor(log10(sc)));
         r2 = res;  r2.U = d.U(:,k);  r2.wfac = d.wfac(k);
@@ -3570,11 +3570,15 @@ M   = pf_mass(model,res);
 f   = res.free;
 Kff = res.Kff;  Mff = M(f,f);
 Kff = (Kff+Kff.')/2;  Mff = (Mff+Mff.')/2;
-[V,D] = eig(Kff,Mff);
-w2 = real(diag(D));
+% Solved as M phi = (1/w^2) K phi: K_ff is well conditioned, while M_ff can be
+% nearly singular (joints with little or no mass), which makes eig(K,M) inaccurate.
+[V,D] = eig(Mff,Kff);
+lam = real(diag(D));
+w2 = inf(size(lam));  w2(lam > 0) = 1./lam(lam > 0);    % massless modes: w = Inf
 [w2,ix] = sort(w2);  V = real(V(:,ix));
 for k = 1:size(V,2)
-    V(:,k) = V(:,k)/sqrt(V(:,k).'*Mff*V(:,k));
+    mk = V(:,k).'*Mff*V(:,k);
+    if mk > 0, V(:,k) = V(:,k)/sqrt(mk); end
     [~,im] = max(abs(V(:,k)));  V(:,k) = V(:,k)*sign(V(im,k));    % tidy sign
 end
 nm = min(max(1,round(nModes)),numel(f));
@@ -3655,7 +3659,7 @@ function dr = pf_dynamic(model,res,o)
 md  = pf_modal(model,res,2);
 f   = res.free;  ndof = numel(res.U);
 Mff = md.Mff;  Kff = md.Kff;
-w   = md.omegaAll(md.omegaAll > 1e-9);
+w   = md.omegaAll(md.omegaAll > 1e-9 & isfinite(md.omegaAll));
 z   = o.zeta;
 if numel(w) >= 2
     a0 = 2*z*w(1)*w(2)/(w(1)+w(2));  a1 = 2*z/(w(1)+w(2));
@@ -4291,7 +4295,7 @@ p = pf_default_params();
         exportgraphics(f,fullfile(folder,[name '.png']),'Resolution',160);  close(f);
     end
     function sc = scl(m,r)
-        span = max(range(m.nodes(:,1)),range(m.nodes(:,2)));
+        span = max(pf_range(m.nodes(:,1)),pf_range(m.nodes(:,2)));
         sc = 0.12*span/pf_max_defl(m,r,1);  sc = 10^floor(log10(sc))*round(sc/10^floor(log10(sc)));
     end
     function caseFigs(q,tag,ttl)
@@ -4324,7 +4328,7 @@ q = p;  q.planBrace3 = true;  q.sideBrace3 = true;  q3(end+1,:) = {q,'3D_braced'
 for k = 1:size(q3,1)
     m3 = pf3_build(q3{k,1});  r3 = pf3_solve(m3);
     ut = r3.U;  ut(repmat(logical([0 0 0 1 1 1]),1,numel(ut)/6)) = 0;
-    sc = 0.12*range(m3.nodes(:,1))/max(abs(ut));  sc = 10^floor(log10(sc))*round(sc/10^floor(log10(sc)));
+    sc = 0.12*pf_range(m3.nodes(:,1))/max(abs(ut));  sc = 10^floor(log10(sc))*round(sc/10^floor(log10(sc)));
     [f,ax] = newfig(1000,620);  pf3_plot(ax,m3,r3,sc,1);  title(ax,q3{k,3});
     subtitle(ax,sprintf('scale x%g, max |d| = %.3f mm at %s',sc,r3.maxDisp*1e3,r3.maxDispNode));
     save(f,q3{k,2});
@@ -4333,7 +4337,7 @@ end
 m = pf_build_model(p);  r = pf_solve(m);  md = pf_modal(m,r,6);
 f = figure('Visible','off','Color','w','Position',[50 50 1500 820]);
 tl = tiledlayout(f,2,3,'TileSpacing','compact');
-span = range(m.nodes(:,1));
+span = pf_range(m.nodes(:,1));
 for k = 1:6
     ax = nexttile(tl);
     r2 = r;  r2.U = md.Phi(:,k);  r2.wfac = 0;
@@ -4376,7 +4380,7 @@ p = pf_default_params();
 % ---------------- 3-D deformation
 m3 = pf3_build(p);  r3 = pf3_solve(m3);
 ut = r3.U;  ut(repmat(logical([0 0 0 1 1 1]),1,numel(ut)/6)) = 0;
-sc = 0.12*range(m3.nodes(:,1))/max(abs(ut));  sc = 10^floor(log10(sc))*round(sc/10^floor(log10(sc)));
+sc = 0.12*pf_range(m3.nodes(:,1))/max(abs(ut));  sc = 10^floor(log10(sc))*round(sc/10^floor(log10(sc)));
 f = figure('Visible','off','Color','w','Position',[50 50 1280 720]);  ax = axes(f);
 v = VideoWriter(fullfile(folder,'3D_deformation.mp4'),'MPEG-4');  v.FrameRate = 30;  v.Quality = 95;  open(v);
 nRamp = 90;  nHold = 150;  az0 = -60;
@@ -4395,7 +4399,7 @@ o = p.dyn;  o.node = 3;  o.monNode = 3;  o.monDir = 'X';
 Fu = zeros(numel(r.U),1);  Fu(7) = 1;  u = zeros(size(Fu));  u(r.free) = r.Kff\Fu(r.free);
 ke = 1/(1/300 + u(7));  o.P0 = 30/3.6*sqrt(1.5*ke);  o.td = pi*sqrt(1.5/ke);  o.Tend = 0.35;
 dr = pf_dynamic(m,r,o);
-span = range(m.nodes(:,1));
+span = pf_range(m.nodes(:,1));
 sc = 0.12*span/dr.maxTrans;  sc = 10^floor(log10(sc))*round(sc/10^floor(log10(sc)));
 f = figure('Visible','off','Color','w','Position',[50 50 1280 720]);
 tl = tiledlayout(f,2,1,'TileSpacing','compact');  axF = nexttile(tl,[1 1]);  axH = nexttile(tl);
@@ -4436,7 +4440,7 @@ nUp = 30;  nHold = 10;                           % 2 s up, 0.67 s hold, 2 s down
 lfs = [0.5-0.5*cos(pi*(0:nUp-1)/(nUp-1)), ones(1,nHold), 0.5+0.5*cos(pi*(0:nUp-1)/(nUp-1)), zeros(1,nHold)];
 for c = 1:size(cases,1)
     m = pf_build_model(cases{c,1});  r = pf_solve(m);
-    span = max(range(m.nodes(:,1)),range(m.nodes(:,2)));
+    span = max(pf_range(m.nodes(:,1)),pf_range(m.nodes(:,2)));
     sc = 0.12*span/pf_max_defl(m,r,1);  sc = 10^floor(log10(sc))*round(sc/10^floor(log10(sc)));
     wh = cases{c,4};
     f = figure('Visible','off','Color','w','Position',[50 50 wh]);  ax = axes(f);
@@ -4476,4 +4480,10 @@ for e = 1:size(model.elems,1)
     dmax = max(dmax,max(hypot(u,v)));
 end
 dmax = max(dmax,eps);
+end
+
+
+function r = pf_range(x)
+%PF_RANGE  max(x) - min(x). Replaces RANGE, which needs the Statistics toolbox.
+r = max(x(:)) - min(x(:));
 end
